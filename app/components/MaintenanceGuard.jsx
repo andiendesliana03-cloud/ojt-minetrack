@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -179,7 +178,7 @@ export default function MaintenanceGuard({
         }
 
         // 6. Maintenance ON:
-        // Periksa apakah pengguna Admin.
+        // Periksa Admin atau akun simulasi terverifikasi.
         const {
           data: profile,
           error: profileError,
@@ -203,7 +202,11 @@ export default function MaintenanceGuard({
           .trim()
           .toLowerCase();
 
-        if (role === "admin") {
+        const isSimulation =
+          user.id === "a3d5a0aa-a3a6-4900-bddd-4591fd5e8b2f" &&
+          ["participant", "peserta"].includes(role);
+
+        if (role === "admin" || isSimulation) {
           updateStatus("allowed");
         } else {
           updateStatus("maintenance");
