@@ -1637,6 +1637,14 @@ export default function MentorDashboard() {
               <button
                 type="button"
                 className="mt-nav"
+                onClick={() => navigate("/mentor/verifikasi-lisensi-kompetensi")}
+              >
+                <Icon name="shield" size={19} />
+                <span>Verifikasi Lisensi &amp; Kompetensi</span>
+              </button>
+              <button
+                type="button"
+                className="mt-nav"
                 onClick={() => {
                   setSidebarHint("");
                   openCalendar();
