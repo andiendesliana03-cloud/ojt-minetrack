@@ -1758,22 +1758,17 @@ const CREDENTIAL_TYPES = {
   kompetensi: ["KMKOP Ketinggian", "KMKOP Panas", "KMKOP Ruang Terbatas", "KMKOP Dekat Air", "IKPM", "KMKOP Dasar Listrik", "KPP (Peledakan)", "Land Clearing", "Tunnel"]
 };
 const CREDENTIAL_BUCKET = "participant-credentials";
-function credentialExpiry(value) {
-  const d = parseDate(value); if (!d) return "";
-  const month = d.getUTCMonth(); d.setUTCFullYear(d.getUTCFullYear()+1);
-  if (d.getUTCMonth() !== month) d.setUTCDate(0);
-  return d.toISOString().slice(0,10);
-}
+const CREDENTIAL_SITES = ["BMO 1", "BMO 2", "BMO 3", "GMO NORTH", "HO", "LMO", "PMO", "SMO", "SRN", "TSP"];
 function CredentialForm({kind, program, profile, account, onBack, onDone}) {
   const [type,setType]=useState(""); const [sid,setSid]=useState("");
-  const [date,setDate]=useState(todayWITA()); const [file,setFile]=useState(null);
+  const [date,setDate]=useState(""); const [file,setFile]=useState(null);
   const [busy,setBusy]=useState(false); const lock=useRef(false); const [error,setError]=useState("");
   const uploaded=useRef(null);
-  const site=String(program.site||"").trim()||String(profile.site||"").trim();
+  const [site,setSite]=useState(()=>{ const initial=(String(program.site||"").trim()||String(profile.site||"").trim()).toUpperCase(); return CREDENTIAL_SITES.includes(initial)?initial:""; });
   async function save(e) {
     e.preventDefault(); if(lock.current) return; lock.current=true; setBusy(true); setError("");
     try {
-      if (!CREDENTIAL_TYPES[kind].includes(type)||!sid.trim()||!site||!profile.full_name||!parseDate(date)||date>todayWITA()) throw new Error("Lengkapi identitas, jenis dan tanggal terbit yang valid.");
+      if (!CREDENTIAL_TYPES[kind].includes(type)||!sid.trim()||!CREDENTIAL_SITES.includes(site)||!profile.full_name||!parseDate(date)) throw new Error("Lengkapi SID, Site, jenis dan Expired Date yang valid.");
       const {data:auth,error:authError}=await supabase.auth.getUser();
       if(authError||auth?.user?.id!==account.id||program.participant_id!==account.id) throw new Error("Sesi akun tidak valid.");
       let path=null;
@@ -1787,7 +1782,7 @@ function CredentialForm({kind, program, profile, account, onBack, onDone}) {
       }
       const table=kind==="lisensi"?"participant_licenses":"participant_competencies";
       const column=kind==="lisensi"?"license_type":"competency_type";
-      const {error:insertError}=await supabase.from(table).insert({program_id:program.id,participant_id:account.id,full_name:profile.full_name,sid:sid.trim(),site,[column]:type,issued_date:date,document_path:path});
+      const {error:insertError}=await supabase.from(table).insert({program_id:program.id,participant_id:account.id,full_name:profile.full_name,sid:sid.trim(),site,[column]:type,expired_date:date,document_path:path});
       if(insertError) throw insertError;
       onDone();
     } catch(err){setError(err?.message||"Pengajuan gagal disimpan.");} finally{lock.current=false;setBusy(false);}
@@ -1795,11 +1790,10 @@ function CredentialForm({kind, program, profile, account, onBack, onDone}) {
   return <section className="dp-panel"><h2>Input {kind==="lisensi"?"Lisensi":"Kompetensi"}</h2><form className="dp-self-form achievement-redesign dp-no-print" onSubmit={save}><p>Pengajuan baru menunggu verifikasi Admin atau Mentor.</p><fieldset disabled={busy} style={{border:0,padding:0,margin:0,display:"grid",gap:14,minWidth:0}}>
     <label>Nama Peserta<input readOnly value={profile.full_name||""}/></label>
     <label>SID<input required value={sid} onChange={e=>setSid(e.target.value)} placeholder="Masukkan SID"/></label>
-    <label>Site<input readOnly value={site}/></label>
+    <label>Site<select required value={site} onChange={e=>setSite(e.target.value)}><option value="">Pilih Site</option>{CREDENTIAL_SITES.map(s=><option key={s} value={s}>{s}</option>)}</select><small>Default mengikuti Site peserta; pilih Site sesuai dokumen asli.</small></label>
     <label>Jenis {kind==="lisensi"?"Lisensi":"Kompetensi"}<select required value={type} onChange={e=>setType(e.target.value)}><option value="">Pilih jenis</option>{CREDENTIAL_TYPES[kind].map(t=><option key={t}>{t}</option>)}</select></label>
-    <label>Tanggal Terbit<input required type="date" max={todayWITA()} value={date} onChange={e=>setDate(e.target.value)}/></label>
-    <label>Expired Date (otomatis 1 tahun)<input readOnly value={formatDate(credentialExpiry(date))}/></label>
-    <label>Dokumentasi (opsional, maksimal 5 MB)<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
+    <label>Expired Date<input required type="date" value={date} onChange={e=>setDate(e.target.value)}/><small>Isi tanggal kedaluwarsa sesuai dokumen asli.</small></label>
+    <label>Dokumentasi (opsional, maksimal 5 MB)<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/><small>Unggah foto atau PDF {kind==="lisensi"?"lisensi asli (SIMPER, KIMPER atau Permit Gudang Handak)":"sertifikat kompetensi asli"} sebagai bukti verifikasi.</small></label>
     <div className="achievement-actions"><button type="button" className="dp-button secondary" onClick={onBack}>Kembali</button><button className="dp-button" type="submit">{busy?"Menyimpan...":"Simpan Pengajuan"}</button></div></fieldset>{error&&<div className="dp-alert error" role="alert">{error}</div>}</form></section>;
 }
 function CredentialOverview({program,canInput,onInput,notice}) {
@@ -1820,7 +1814,7 @@ function CredentialOverview({program,canInput,onInput,notice}) {
   {canInput&&CREDENTIAL_TYPES[tab]&&<button className="dp-button" onClick={()=>onInput(tab)}>Input {tab==="lisensi"?"Lisensi":"Kompetensi"}</button>}
   {CREDENTIAL_TYPES[tab]&&<div className="new-license-grid" style={{marginTop:16}}>{CREDENTIAL_TYPES[tab].map(t=><article key={t}><Icon name="shield" size={28}/><h3>{t}</h3><small>{rows.filter(r=>r.kind===tab&&r.type===t).length} pengajuan</small></article>)}</div>}
   {tab==="masa"&&<div className="dp-category-grid">{["Aktif","Segera expired","Expired"].map(v=><Stat key={v} label={v} value={rows.filter(r=>r.verification_status==="approved"&&validity(r)===v).length}/>)}</div>}
-  {!visible.length?<EmptyState>Belum ada pengajuan.</EmptyState>:<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,280px),1fr))",gap:14,marginTop:16}}>{visible.map(r=><article key={`${r.kind}-${r.id}`} style={{background:"#10352f",color:"#fff",border:"1px solid #bca45a",borderRadius:16,padding:18,overflowWrap:"anywhere"}}><small style={{color:"#f4cc57"}}>OJT MineTrack v2.0 · ERG PT Berau Coal</small><h3 style={{color:"#f4cc57"}}>{r.type}</h3><strong>{status(r)}</strong><p>{r.full_name}<br/>SID: {r.sid}<br/>Site: {r.site}</p><p>Terbit: {formatDate(r.issued_date)}<br/>Expired: {formatDate(r.expired_date)}<br/>Masa berlaku: {r.verification_status==="approved"?validity(r):"Belum disahkan"}</p>{r.rejection_reason&&<p>Alasan: {r.rejection_reason}</p>}{r.document_path&&<button className="dp-button" onClick={()=>openDoc(r.document_path)}>Lihat Dokumentasi</button>}<small style={{display:"block",marginTop:12}}>Kartu monitoring internal, bukan pengganti izin kerja resmi.</small></article>)}</div>}</>}
+  {!visible.length?<EmptyState>Belum ada pengajuan.</EmptyState>:<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,280px),1fr))",gap:14,marginTop:16}}>{visible.map(r=><article key={`${r.kind}-${r.id}`} style={{background:"#10352f",color:"#fff",border:"1px solid #bca45a",borderRadius:16,padding:18,overflowWrap:"anywhere"}}><small style={{color:"#f4cc57"}}>OJT MineTrack v2.0 · ERG PT Berau Coal</small><h3 style={{color:"#f4cc57"}}>{r.type}</h3><strong>{status(r)}</strong><p>{r.full_name}<br/>SID: {r.sid}<br/>Site: {r.site}</p><p>Expired: {formatDate(r.expired_date)}<br/>Masa berlaku: {r.verification_status==="approved"?validity(r):"Belum disahkan"}</p>{r.rejection_reason&&<p>Alasan: {r.rejection_reason}</p>}{r.document_path&&<button className="dp-button" onClick={()=>openDoc(r.document_path)}>Lihat Dokumentasi</button>}<small style={{display:"block",marginTop:12}}>Kartu monitoring internal, bukan pengganti izin kerja resmi.</small></article>)}</div>}</>}
   </section>;
 }
 
