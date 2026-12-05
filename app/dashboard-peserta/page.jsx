@@ -74,6 +74,8 @@ const PAGE_TITLES = {
   hasil: "Penilaian & Evaluasi",
   "input-kegiatan": "Input Kegiatan",
   "input-posttest": "Input Post-Test",
+  "input-lisensi": "Input Lisensi",
+  "input-kompetensi": "Input Kompetensi",
   simper: "Lisensi & Kompetensi",
   rapor: "Rapor & Evaluasi",
   profil: "Profil Akun",
@@ -1750,6 +1752,78 @@ function ScoreTable({ records, practice = false }) {
 // DASHBOARD
 // ======================================================
 
+
+const CREDENTIAL_TYPES = {
+  lisensi: ["SIMPER", "KIMPER", "Permit Gudang Handak"],
+  kompetensi: ["KMKOP Ketinggian", "KMKOP Panas", "KMKOP Ruang Terbatas", "KMKOP Dekat Air", "IKPM", "KMKOP Dasar Listrik", "KPP (Peledakan)", "Land Clearing", "Tunnel"]
+};
+const CREDENTIAL_BUCKET = "participant-credentials";
+function credentialExpiry(value) {
+  const d = parseDate(value); if (!d) return "";
+  const month = d.getUTCMonth(); d.setUTCFullYear(d.getUTCFullYear()+1);
+  if (d.getUTCMonth() !== month) d.setUTCDate(0);
+  return d.toISOString().slice(0,10);
+}
+function CredentialForm({kind, program, profile, account, onBack, onDone}) {
+  const [type,setType]=useState(""); const [sid,setSid]=useState("");
+  const [date,setDate]=useState(todayWITA()); const [file,setFile]=useState(null);
+  const [busy,setBusy]=useState(false); const lock=useRef(false); const [error,setError]=useState("");
+  const uploaded=useRef(null);
+  const site=String(program.site||"").trim()||String(profile.site||"").trim();
+  async function save(e) {
+    e.preventDefault(); if(lock.current) return; lock.current=true; setBusy(true); setError("");
+    try {
+      if (!CREDENTIAL_TYPES[kind].includes(type)||!sid.trim()||!site||!profile.full_name||!parseDate(date)||date>todayWITA()) throw new Error("Lengkapi identitas, jenis dan tanggal terbit yang valid.");
+      const {data:auth,error:authError}=await supabase.auth.getUser();
+      if(authError||auth?.user?.id!==account.id||program.participant_id!==account.id) throw new Error("Sesi akun tidak valid.");
+      let path=null;
+      if(file){
+        const ext={"image/jpeg":"jpg","image/png":"png","application/pdf":"pdf"}[file.type];
+        if(!ext||file.size>5242880||!file.size) throw new Error("Gunakan JPG, PNG atau PDF maksimal 5 MB.");
+        if(uploaded.current?.file===file) path=uploaded.current.path;
+        else { path=`${account.id}/${program.id}/${crypto.randomUUID()}.${ext}`;
+          const {error:uploadError}=await supabase.storage.from(CREDENTIAL_BUCKET).upload(path,file,{upsert:false,contentType:file.type});
+          if(uploadError) throw uploadError; uploaded.current={file,path}; }
+      }
+      const table=kind==="lisensi"?"participant_licenses":"participant_competencies";
+      const column=kind==="lisensi"?"license_type":"competency_type";
+      const {error:insertError}=await supabase.from(table).insert({program_id:program.id,participant_id:account.id,full_name:profile.full_name,sid:sid.trim(),site,[column]:type,issued_date:date,document_path:path});
+      if(insertError) throw insertError;
+      onDone();
+    } catch(err){setError(err?.message||"Pengajuan gagal disimpan.");} finally{lock.current=false;setBusy(false);}
+  }
+  return <section className="dp-panel"><h2>Input {kind==="lisensi"?"Lisensi":"Kompetensi"}</h2><form className="dp-self-form achievement-redesign dp-no-print" onSubmit={save}><p>Pengajuan baru menunggu verifikasi Admin atau Mentor.</p><fieldset disabled={busy} style={{border:0,padding:0,margin:0,display:"grid",gap:14,minWidth:0}}>
+    <label>Nama Peserta<input readOnly value={profile.full_name||""}/></label>
+    <label>SID<input required value={sid} onChange={e=>setSid(e.target.value)} placeholder="Masukkan SID"/></label>
+    <label>Site<input readOnly value={site}/></label>
+    <label>Jenis {kind==="lisensi"?"Lisensi":"Kompetensi"}<select required value={type} onChange={e=>setType(e.target.value)}><option value="">Pilih jenis</option>{CREDENTIAL_TYPES[kind].map(t=><option key={t}>{t}</option>)}</select></label>
+    <label>Tanggal Terbit<input required type="date" max={todayWITA()} value={date} onChange={e=>setDate(e.target.value)}/></label>
+    <label>Expired Date (otomatis 1 tahun)<input readOnly value={formatDate(credentialExpiry(date))}/></label>
+    <label>Dokumentasi (opsional, maksimal 5 MB)<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
+    <div className="achievement-actions"><button type="button" className="dp-button secondary" onClick={onBack}>Kembali</button><button className="dp-button" type="submit">{busy?"Menyimpan...":"Simpan Pengajuan"}</button></div></fieldset>{error&&<div className="dp-alert error" role="alert">{error}</div>}</form></section>;
+}
+function CredentialOverview({program,canInput,onInput,notice}) {
+  const [rows,setRows]=useState([]); const [tab,setTab]=useState("lisensi"); const [loading,setLoading]=useState(true); const [error,setError]=useState(""); const [revision,setRevision]=useState(0);
+  useEffect(()=>{let alive=true; setLoading(true);setError("");setRows([]); async function load(){try{
+    const results=await Promise.all(["participant_licenses","participant_competencies"].map(table=>supabase.from(table).select("*").eq("program_id",program.id).eq("participant_id",program.participant_id).order("created_at",{ascending:false})));
+    for(const r of results) if(r.error) throw r.error;
+    if(alive)setRows(results.flatMap((r,i)=>(r.data||[]).map(x=>({...x,kind:i?"kompetensi":"lisensi",type:x.license_type||x.competency_type}))));
+  }catch(e){if(alive)setError(e?.message||"Data gagal dimuat.");}finally{if(alive)setLoading(false);}} load();return()=>{alive=false;};},[program.id,program.participant_id,revision]);
+  const days=r=>Math.round((parseDate(r.expired_date)-parseDate(todayWITA()))/86400000);
+  const validity=r=>days(r)<0?"Expired":days(r)<=30?"Segera expired":"Aktif";
+  const status=r=>({pending:"Pending — Belum Terverifikasi",approved:"Terverifikasi",rejected:"Ditolak"}[r.verification_status]||"Tidak diketahui");
+  const visible=rows.filter(r=>tab==="kartu"||tab==="masa"||r.kind===tab);
+  async function openDoc(path){const w=window.open("about:blank","_blank");try{if(!w)throw new Error("Izinkan popup browser.");w.opener=null;const {data,error:e}=await supabase.storage.from(CREDENTIAL_BUCKET).createSignedUrl(path,300);if(e||!data?.signedUrl)throw e||new Error("Dokumen tidak tersedia.");w.location.replace(data.signedUrl);}catch(e){w?.close();setError(e?.message||"Dokumen gagal dibuka.");}}
+  return <section className="dp-panel"><div className="dp-section-head"><h2>Lisensi & Kompetensi</h2><button className="dp-button secondary" onClick={()=>setRevision(n=>n+1)}>Muat Ulang</button></div>{notice&&<div className="dp-alert" role="status">{notice}</div>}
+  <div className="achievement-actions" style={{flexWrap:"wrap",marginBottom:16}}>{[["lisensi","Lisensi"],["kompetensi","Kompetensi"],["kartu","Kartu Digital"],["masa","Masa Berlaku & Expired"]].map(([id,label])=><button key={id} className={`dp-button ${tab===id?"":"secondary"}`} onClick={()=>setTab(id)} aria-pressed={tab===id}>{label}</button>)}</div>
+  {loading?<EmptyState>Memuat data...</EmptyState>:error?<div className="dp-alert error" role="alert">{error}</div>:<>
+  {canInput&&CREDENTIAL_TYPES[tab]&&<button className="dp-button" onClick={()=>onInput(tab)}>Input {tab==="lisensi"?"Lisensi":"Kompetensi"}</button>}
+  {CREDENTIAL_TYPES[tab]&&<div className="new-license-grid" style={{marginTop:16}}>{CREDENTIAL_TYPES[tab].map(t=><article key={t}><Icon name="shield" size={28}/><h3>{t}</h3><small>{rows.filter(r=>r.kind===tab&&r.type===t).length} pengajuan</small></article>)}</div>}
+  {tab==="masa"&&<div className="dp-category-grid">{["Aktif","Segera expired","Expired"].map(v=><Stat key={v} label={v} value={rows.filter(r=>r.verification_status==="approved"&&validity(r)===v).length}/>)}</div>}
+  {!visible.length?<EmptyState>Belum ada pengajuan.</EmptyState>:<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,280px),1fr))",gap:14,marginTop:16}}>{visible.map(r=><article key={`${r.kind}-${r.id}`} style={{background:"#10352f",color:"#fff",border:"1px solid #bca45a",borderRadius:16,padding:18,overflowWrap:"anywhere"}}><small style={{color:"#f4cc57"}}>OJT MineTrack v2.0 · ERG PT Berau Coal</small><h3 style={{color:"#f4cc57"}}>{r.type}</h3><strong>{status(r)}</strong><p>{r.full_name}<br/>SID: {r.sid}<br/>Site: {r.site}</p><p>Terbit: {formatDate(r.issued_date)}<br/>Expired: {formatDate(r.expired_date)}<br/>Masa berlaku: {r.verification_status==="approved"?validity(r):"Belum disahkan"}</p>{r.rejection_reason&&<p>Alasan: {r.rejection_reason}</p>}{r.document_path&&<button className="dp-button" onClick={()=>openDoc(r.document_path)}>Lihat Dokumentasi</button>}<small style={{display:"block",marginTop:12}}>Kartu monitoring internal, bukan pengganti izin kerja resmi.</small></article>)}</div>}</>}
+  </section>;
+}
+
 export default function DashboardPeserta() {
   const router = useRouter();
 
@@ -1771,6 +1845,7 @@ export default function DashboardPeserta() {
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [openingInput, setOpeningInput] = useState("");
+  const [credentialNotice,setCredentialNotice]=useState("");
   const [inputError, setInputError] = useState("");
   const [postTestOnly, setPostTestOnly] = useState(false);
 
@@ -2859,6 +2934,9 @@ export default function DashboardPeserta() {
     setInputError("");
     setMobileMenu(false);
 
+    if (["lisensi","kompetensi"].includes(kind)) {
+      setCredentialNotice(""); navigatePage(`input-${kind}`); return;
+    }
     if (kind === "achievement") {
       setOwnMessage("");
       navigatePage("input-achievement");
@@ -4416,7 +4494,7 @@ export default function DashboardPeserta() {
                     </div>
                   </div>
                   {canInputOwnData ? (
-                    <div className="new-input-grid dp-no-print">{INPUT_MENUS.map(item=>{const desc={achievement:"Catat kegiatan fisik, training, sosialisasi, coaching, orientasi dan hazard.",posttest:"Input manual nilai sesuai arahan Mentor. Google Forms tidak perlu diulang.",praktik:"Catat hasil praktik dan evaluasi keterampilan.",samapta:"Catat hasil tes kesamaptaan jasmani.",lisensi:"SIMPER, KIMPER dan Permit Gudang Handak.",kompetensi:"Catat sembilan jenis kompetensi peserta."};return <article className="new-input" key={item.id}><i><Icon name={item.icon} size={42}/></i><h2>{item.label}</h2><p>{desc[item.id]}</p><button className="dp-button full" disabled={Boolean(openingInput) || ["lisensi","kompetensi"].includes(item.id)} onClick={()=>openOwnInput(item.id)}>{["lisensi","kompetensi"].includes(item.id)?"Menunggu konfigurasi database":"Input Sekarang"} <Icon name="arrow"/></button></article>})}</div>
+                    <div className="new-input-grid dp-no-print">{INPUT_MENUS.map(item=>{const desc={achievement:"Catat kegiatan fisik, training, sosialisasi, coaching, orientasi dan hazard.",posttest:"Input manual nilai sesuai arahan Mentor. Google Forms tidak perlu diulang.",praktik:"Catat hasil praktik dan evaluasi keterampilan.",samapta:"Catat hasil tes kesamaptaan jasmani.",lisensi:"SIMPER, KIMPER dan Permit Gudang Handak.",kompetensi:"Catat sembilan jenis kompetensi peserta."};return <article className="new-input" key={item.id}><i><Icon name={item.icon} size={42}/></i><h2>{item.label}</h2><p>{desc[item.id]}</p><button className="dp-button full" disabled={Boolean(openingInput)} onClick={()=>openOwnInput(item.id)}>Input Sekarang <Icon name="arrow"/></button></article>})}</div>
                   ) : (
                     <EmptyState>Input kegiatan hanya untuk akun peserta dengan program aktif.</EmptyState>
                   )}
@@ -4654,7 +4732,9 @@ export default function DashboardPeserta() {
                   SIMPER
                   ====================================== */}
 
-              {page === "simper" && <><section className="dp-panel"><h2>Lisensi</h2><div className="new-license-grid">{["SIMPER","KIMPER","Permit Gudang Handak"].map(name=><article key={name}><Icon name="shield" size={32}/><h3>{name}</h3><small>{name==="SIMPER"?(progress.simperIssued?"Sudah Terbit":"Belum Terbit"):"Data belum terhubung"}</small></article>)}</div></section><section className="dp-panel"><h2>Kompetensi</h2><div className="new-license-grid">{["KMKOP Ketinggian","Panas","Ruang Terbatas","Dekat Air","IKPM","KMKOP Dasar Listrik","KPP (Peledakan)","Land Clearing","Tunnel"].map(name=><article key={name}><Icon name="training" size={28}/><h3>{name}</h3><small>Data belum terhubung</small></article>)}</div></section><section className="dp-panel"><h2>Kartu Digital & Masa Berlaku</h2><p>Belum tersedia. Penyimpanan lisensi dan kompetensi perlu dihubungkan ke database sebelum kartu dapat diterbitkan.</p></section></>}
+              {["input-lisensi","input-kompetensi"].includes(page) && (canInputOwnData ? <CredentialForm key={`${program.id}-${page}`} kind={page.slice(6)} program={program} profile={profile} account={account} onBack={()=>navigatePage("input-kegiatan")} onDone={()=>{setCredentialNotice("Pengajuan berhasil disimpan. Menunggu verifikasi.");navigatePage("simper");}}/> : <EmptyState>Input hanya untuk peserta aktif.</EmptyState>)}
+              {page === "simper" && <CredentialOverview key={program.id} program={program} canInput={canInputOwnData} onInput={openOwnInput} notice={credentialNotice}/>}
+
               {page === "simper" && (
                 <section className="dp-panel">
                   <div className="dp-section-head">
