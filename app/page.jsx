@@ -18,6 +18,7 @@ import { supabase } from "../lib/supabase";
 // - Tanpa perubahan struktur database
 // =====================================================
 
+const SIMULATION_USER_ID = "a3d5a0aa-a3a6-4900-bddd-4591fd5e8b2f";
 const TOTAL_WEEKS = 25;
 const THEME_KEY = "ojt-minetrack-theme";
 const BACKGROUND_IMAGE = "/background-erg.png.PNG";
@@ -826,22 +827,8 @@ export default function MentorDashboard() {
       )
     );
 
-    // Simulasi 01 adalah akun pengujian Dashboard Peserta.
-    // Akunnya tetap aktif; hanya dikecualikan dari daftar,
-    // statistik, dan rekap resmi pada Dashboard Admin/Mentor.
-    const simulationProfiles = (profileRes.data || []).filter(
-      (profile) => normalizeType(profile.full_name) === "simulasi01"
-    );
-
-    if (simulationProfiles.length > 1) {
-      throw new Error(
-        "Terdapat lebih dari satu profil Simulasi 01. Periksa ID akun sebelum memfilter data."
-      );
-    }
-
-    const excludedSimulationIds = new Set(
-      simulationProfiles.map((profile) => profile.id)
-    );
+    // Exclude the dedicated simulation account from official reports.
+    const excludedSimulationIds = new Set([SIMULATION_USER_ID]);
 
     const activePrograms = rawPrograms
       .map((program) => ({
@@ -999,7 +986,11 @@ export default function MentorDashboard() {
 
         setMaintenance(maintenanceMode);
 
-        if (maintenanceMode && role !== "admin") {
+        if (
+          maintenanceMode &&
+          role !== "admin" &&
+          !(isParticipant(role) && user.id === SIMULATION_USER_ID)
+        ) {
           setAccess("maintenance");
           return;
         }
