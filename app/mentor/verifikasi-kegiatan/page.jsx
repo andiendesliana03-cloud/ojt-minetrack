@@ -323,6 +323,26 @@ function Progress({ value }) {
   );
 }
 
+// Pagination berbasis ID, mengikuti Monitoring Kegiatan.
+async function fetchAllRows(table, columns, programIds) {
+  const rows = [];
+  let lastId = null;
+  while (true) {
+    let query = supabase.from(table).select(columns)
+      .in("program_id", programIds).order("id").limit(500);
+    if (lastId !== null) query = query.gt("id", lastId);
+    const { data, error } = await query;
+    if (error) throw new Error(`${table}: ${error.message}`);
+    if (!data?.length) return { data: rows, error: null };
+    rows.push(...data);
+    const nextId = data[data.length - 1].id;
+    if (nextId == null || nextId === lastId) {
+      throw new Error(`Pagination ${table} tidak dapat dilanjutkan.`);
+    }
+    lastId = nextId;
+  }
+}
+
 export default function VerifikasiKegiatanPage() {
   const router = useRouter();
   const busyRef = useRef(false);
@@ -415,18 +435,10 @@ export default function VerifikasiKegiatanPage() {
 
       const [typeResult, achievementResult, postResult, practiceResult, samaptaResult] = await Promise.all([
         supabase.from("achievement_types").select("code,name"),
-        supabase.from("achievement_records")
-          .select("id,program_id,type_code,status,activity_date,description,distance_km,verified_by")
-          .in("program_id", programIds),
-        supabase.from("post_test_scores")
-          .select("id,program_id,test_date,score,notes,created_by,created_at")
-          .in("program_id", programIds),
-        supabase.from("weekly_practice_scores")
-          .select("id,program_id,practice_date,practice_name,score,notes,created_by,created_at")
-          .in("program_id", programIds),
-        supabase.from("samapta_records")
-          .select("id,program_id,test_date,test_type,result_value,result_unit,score,notes,outcome")
-          .in("program_id", programIds),
+        fetchAllRows("achievement_records", "id,program_id,type_code,status,activity_date,description,distance_km,verified_by", programIds),
+        fetchAllRows("post_test_scores", "id,program_id,test_date,score,notes,created_by,created_at", programIds),
+        fetchAllRows("weekly_practice_scores", "id,program_id,practice_date,practice_name,score,notes,created_by,created_at", programIds),
+        fetchAllRows("samapta_records", "id,program_id,test_date,test_type,result_value,result_unit,score,notes,outcome", programIds),
       ]);
 
       for (const [label, result] of [
