@@ -44,10 +44,12 @@ const META_END = "[[/SIMPER_V2]]";
 const MENUS = [
   { id: "dashboard", label: "Dashboard", icon: "home" },
   { id: "jadwal", label: "Jadwal Kegiatan", icon: "calendar" },
-  { id: "input-kegiatan", label: "Input Kegiatan", icon: "clipboard", pages: ["input-achievement", "input-posttest"] },
-  { id: "monitoring", label: "Monitoring & Achievement", icon: "chart", pages: ["achievement"] },
-  { id: "hasil", label: "Penilaian & Evaluasi", icon: "file", pages: ["rapor"] },
-  { id: "simper", label: "Lisensi & Kompetensi", icon: "shield" },
+  { id: "monitoring", label: "Monitoring Mingguan", icon: "chart" },
+  { id: "achievement", label: "Achievement OJT", icon: "trophy" },
+  { id: "hasil", label: "Hasil Penilaian", icon: "file" },
+  { id: "input-kegiatan", label: "Input Kegiatan", icon: "clipboard" },
+  { id: "simper", label: "Status SIMPER", icon: "shield" },
+  { id: "rapor", label: "Rapor & Evaluasi", icon: "file" },
 ];
 
 // MENU INPUT: satu akses terpusat; link Google Forms tetap di Jadwal Kegiatan.
@@ -75,7 +77,7 @@ const PAGE_TITLES = {
   hasil: "Hasil Penilaian",
   "input-kegiatan": "Input Kegiatan",
   "input-posttest": "Input Post-Test",
-  simper: "Lisensi & Kompetensi",
+  simper: "Status SIMPER",
   rapor: "Rapor & Evaluasi",
   profil: "Profil Akun",
 };
@@ -3748,7 +3750,7 @@ export default function DashboardPeserta() {
         </button>
 
         <span className="dp-top-description">
-          Emergency Response & Safety System
+          Emergency Response Group · PT Berau Coal
         </span>
 
         <div className="dp-user">
@@ -3780,7 +3782,7 @@ export default function DashboardPeserta() {
           }`}
         >
           <div className="dp-sidebar-brand">
-            <div>⛰</div>
+
 
             <strong>
               OJT <span>MineTrack</span>{" "}
@@ -3795,7 +3797,7 @@ export default function DashboardPeserta() {
           </div>
 
           <small className="dp-menu-label">
-            MENU UTAMA
+            MENU PESERTA
           </small>
 
           <nav>
@@ -3804,7 +3806,7 @@ export default function DashboardPeserta() {
                 type="button"
                 key={item.id}
                 className={`dp-menu ${
-                  (page === item.id || item.pages?.includes(page))
+                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)))
                     ? "active"
                     : ""
                 }`}
@@ -3812,7 +3814,7 @@ export default function DashboardPeserta() {
                   navigatePage(item.id)
                 }
                 aria-current={
-                  (page === item.id || item.pages?.includes(page))
+                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)))
                     ? "page"
                     : undefined
                 }
@@ -3828,7 +3830,6 @@ export default function DashboardPeserta() {
 
 
           <div className="dp-sidebar-bottom">
-            <small className="dp-menu-label">MANAJEMEN AKUN</small>
             <button
               type="button"
               className={`dp-menu ${
@@ -4173,6 +4174,19 @@ export default function DashboardPeserta() {
                     </span>
                   </section>
 
+                  <div className="dp-red-kpis">
+                    {[
+                      ["calendar", "Minggu Program", `${currentWeek} / ${TOTAL_WEEKS}`, "jadwal"],
+                      ["chart", "Progres OJT", `${progress.activityPercent}%`, "monitoring"],
+                      ["trophy", "Achievement OJT", `${progress.achievement}%`, "achievement"],
+                      ["shield", "Status SIMPER", progress.simperIssued ? "Terbit" : `${progress.simperCompleted}/3`, "simper"],
+                    ].map(([icon,label,value,dest]) => <button type="button" key={dest} className="dp-red-kpi" onClick={() => navigatePage(dest)}><span className="dp-red-icon"><Icon name={icon} size={26}/></span><span><small>{label}</small><strong>{value}</strong></span></button>)}
+                  </div>
+                  <div className="dp-red-overview">
+                    <section className="dp-panel dp-red-progress"><h2>Progres Program OJT</h2><div className="dp-red-ring" style={{"--ring": `${clamp(progress.activityPercent)}%`}}><div><strong>{progress.activityPercent}%</strong><small>Progres OJT</small></div></div><p>{progress.activityWeeks} dari {TOTAL_WEEKS} minggu tercatat</p><button type="button" className="dp-button secondary full" onClick={() => navigatePage("monitoring")}>Lihat Monitoring</button></section>
+                    <section className="dp-panel"><div className="dp-section-head"><h2>Target Achievement Program</h2><button type="button" className="dp-text-button" onClick={() => navigatePage("achievement")}>Detail</button></div><div className="dp-red-targets">{categories.map(item => <div key={item.name}><span><Icon name={item.icon} size={18}/>{item.name}</span><strong>{amountText(item.amount)} / {item.target}</strong><ProgressBar value={item.progress}/></div>)}</div></section>
+                    <section className="dp-panel dp-red-notices"><h2>Informasi Kegiatan</h2><div><Icon name="calendar"/><span>Jadwal minggu ini<strong>{dashboardSchedule.length} kegiatan</strong></span></div><div><Icon name="clipboard"/><span>Catatan minggu ini<strong>{dashboardWeekly.total} catatan</strong></span></div><div><Icon name="shield"/><span>Status SIMPER<strong>{progress.simperIssued ? "Sudah terbit" : "Belum terbit"}</strong></span></div><button type="button" className="dp-button secondary full" onClick={() => navigatePage("jadwal")}>Lihat Jadwal</button></section>
+                  </div>
                   {canInputOwnData && (
                     <section className="dp-panel dp-input-panel dp-no-print">
                       <div className="dp-section-head">
@@ -4200,32 +4214,6 @@ export default function DashboardPeserta() {
                       </div>
                     </section>
                   )}
-
-                  <div className="dp-stat-grid">
-                    <Stat
-                      label="Minggu Program"
-                      value={`${weekLabel(
-                        currentWeek
-                      )} / 25`}
-                    />
-
-                    <Stat
-                      label="Progres OJT"
-                      value={`${progress.activityPercent}%`}
-                    />
-
-                    <Stat
-                      label="Status SIMPER"
-                      value={
-                        progress.simperIssued
-                          ? "Sudah Terbit"
-                          : progress.simperCompleted ===
-                            3
-                          ? "Persyaratan Terpenuhi"
-                          : "Belum Dipenuhi"
-                      }
-                    />
-                  </div>
 
                   <div className="dp-columns">
                     <section className="dp-panel">
@@ -4440,16 +4428,6 @@ export default function DashboardPeserta() {
                   MONITORING
                   ====================================== */}
 
-              {[
-                [{ id: "monitoring", label: "Monitoring Mingguan" }, { id: "achievement", label: "Achievement OJT" }],
-                [{ id: "hasil", label: "Hasil Penilaian" }, { id: "rapor", label: "Rapor & Evaluasi" }],
-              ].filter((group) => group.some((item) => item.id === page)).map((group) => (
-                <div className="dp-tabs dp-report-tabs dp-no-print" key={group[0].id} aria-label="Submenu">
-                  {group.map((item) => (
-                    <button key={item.id} type="button" className={page === item.id ? "selected" : ""} aria-pressed={page === item.id} onClick={() => navigatePage(item.id)}>{item.label}</button>
-                  ))}
-                </div>
-              ))}
               {page === "monitoring" &&
                 renderWeeklyReport()}
 
@@ -4808,27 +4786,6 @@ export default function DashboardPeserta() {
                     </div>
                   </div>
 
-                  {canInputOwnData && (
-                    <div className="dp-buttons dp-no-print dp-input-shortcut">
-                      <button
-                        type="button"
-                        className="dp-button"
-                        disabled={Boolean(openingInput)}
-                        onClick={() => openOwnInput("posttest")}
-                      >
-                        Input Post-Test Saya
-                      </button>
-                      <button
-                        type="button"
-                        className="dp-button secondary"
-                        disabled={Boolean(openingInput)}
-                        onClick={() => openOwnInput("praktik")}
-                      >
-                        Input Praktik Saya
-                      </button>
-                    </div>
-                  )}
-
                   <div className="dp-stat-grid two">
                     <Stat
                       label="Rata-rata Seluruh Nilai"
@@ -4864,12 +4821,6 @@ export default function DashboardPeserta() {
                   SIMPER
                   ====================================== */}
 
-              {page === "simper" && (
-                <section className="dp-panel">
-                  <div className="dp-section-head"><h2>Lisensi &amp; Kompetensi</h2></div>
-                  <p className="dp-muted">Status SIMPER program tersedia di bawah. Kartu lisensi dan kompetensi belum diaktifkan.</p>
-                </section>
-              )}
               {page === "simper" && (
                 <section className="dp-panel">
                   <div className="dp-section-head">
@@ -6568,5 +6519,38 @@ const dashboardCSS = `
     .dp-evidence-button {
       display: none !important;
     }
+  }
+
+  @media screen {
+  html[data-theme="dark"] .dp-app { --dp-bg:#041b19; --dp-surface:#0c2b26; --dp-soft:#10382f; --dp-border:#315449; --dp-accent:#63e6a4; --dp-tint:#104535; --dp-topbar:#061f1c; --dp-muted:#b4cbc1; }
+  .dp-sidebar-brand { padding-top:24px; padding-bottom:24px; }
+  .dp-sidebar-brand > strong { font-size:22px; }
+  .dp-menu.active { background:linear-gradient(110deg,#087f50,#0aab68); color:white; box-shadow:0 5px 18px #008a5030; }
+  .dp-panel { border-radius:15px; }
+  .dp-hero { border:1px solid #c6a45d; min-height:175px; }
+  .dp-hero > small { color:#f4d37a; }
+  .dp-red-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0; }
+  .dp-red-kpi { text-align:left; display:flex; align-items:center; gap:12px; min-width:0; min-height:100px; padding:16px; border:1px solid var(--dp-border); border-radius:14px; background:var(--dp-surface); color:var(--dp-text); }
+  .dp-red-kpi:hover { border-color:var(--dp-accent); }
+  .dp-red-icon { display:grid; place-items:center; width:48px; height:48px; flex-shrink:0; border-radius:12px; background:#126447; color:#b0ffce; }
+  .dp-red-kpi:nth-child(even) .dp-red-icon { background:#715623; color:#ffe29a; }
+  .dp-red-kpi small,.dp-red-ring small { display:block; color:var(--dp-muted); font-size:12px; }
+  .dp-red-kpi strong { display:block; font-size:25px; }
+  .dp-red-overview { display:grid; grid-template-columns:1fr 1.5fr 1fr; gap:14px; margin-bottom:18px; align-items:stretch; }
+  .dp-red-overview h2 { font-size:16px; margin:0 0 14px; }
+  .dp-red-ring { width:156px; height:156px; max-width:100%; aspect-ratio:1; border-radius:50%; background:conic-gradient(#18bd79 var(--ring),var(--dp-border) 0); display:grid; place-items:center; margin:18px auto; }
+  .dp-red-ring > div { width:78%; height:78%; border-radius:50%; background:var(--dp-surface); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .dp-red-ring strong { font-size:32px; color:var(--dp-accent); }
+  .dp-red-progress p { text-align:center; color:var(--dp-muted); font-size:12px; }
+  .dp-red-targets { display:grid; gap:12px; }
+  .dp-red-targets > div { display:grid; grid-template-columns:1fr auto; gap:5px; font-size:12px; }
+  .dp-red-targets > div > span { display:flex; align-items:center; gap:7px; }
+  .dp-red-targets .dp-progress { grid-column:1/-1; }
+  .dp-red-notices > div { display:flex; gap:10px; padding:13px 0; border-bottom:1px solid var(--dp-border); font-size:12px; }
+  .dp-red-notices > div > svg { color:#c6a45d; flex-shrink:0; }
+  .dp-red-notices strong { display:block; font-size:14px; }
+  .dp-red-notices .dp-button { margin-top:14px; }
+  @media(max-width:1100px){ .dp-red-overview { grid-template-columns:1fr 1fr; } .dp-red-notices { grid-column:1/-1; } .dp-red-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media(max-width:600px){ .dp-red-overview { grid-template-columns:1fr; } .dp-red-kpi { padding:10px; gap:8px; min-height:85px; } .dp-red-icon { width:34px;height:34px; } .dp-red-kpi strong { font-size:19px; } }
   }
 `;
