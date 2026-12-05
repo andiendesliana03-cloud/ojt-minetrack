@@ -44,12 +44,10 @@ const META_END = "[[/SIMPER_V2]]";
 const MENUS = [
   { id: "dashboard", label: "Dashboard", icon: "home" },
   { id: "jadwal", label: "Jadwal Kegiatan", icon: "calendar" },
-  { id: "monitoring", label: "Monitoring Mingguan", icon: "chart" },
-  { id: "achievement", label: "Achievement OJT", icon: "trophy" },
-  { id: "hasil", label: "Hasil Penilaian", icon: "file" },
-  { id: "input-kegiatan", label: "Input Kegiatan", icon: "clipboard" },
-  { id: "simper", label: "Status SIMPER", icon: "shield" },
-  { id: "rapor", label: "Rapor & Evaluasi", icon: "file" },
+  { id: "input-kegiatan", label: "Input Kegiatan", icon: "clipboard", pages: ["input-achievement", "input-posttest"] },
+  { id: "monitoring", label: "Monitoring & Achievement", icon: "chart", pages: ["achievement"] },
+  { id: "hasil", label: "Penilaian & Evaluasi", icon: "file", pages: ["rapor"] },
+  { id: "simper", label: "Lisensi & Kompetensi", icon: "shield" },
 ];
 
 // MENU INPUT: satu akses terpusat; link Google Forms tetap di Jadwal Kegiatan.
@@ -77,7 +75,7 @@ const PAGE_TITLES = {
   hasil: "Hasil Penilaian",
   "input-kegiatan": "Input Kegiatan",
   "input-posttest": "Input Post-Test",
-  simper: "Status SIMPER",
+  simper: "Lisensi & Kompetensi",
   rapor: "Rapor & Evaluasi",
   profil: "Profil Akun",
 };
@@ -3797,7 +3795,7 @@ export default function DashboardPeserta() {
           </div>
 
           <small className="dp-menu-label">
-            MENU PESERTA
+            MENU UTAMA
           </small>
 
           <nav>
@@ -3806,7 +3804,7 @@ export default function DashboardPeserta() {
                 type="button"
                 key={item.id}
                 className={`dp-menu ${
-                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)))
+                  (page === item.id || item.pages?.includes(page))
                     ? "active"
                     : ""
                 }`}
@@ -3814,7 +3812,7 @@ export default function DashboardPeserta() {
                   navigatePage(item.id)
                 }
                 aria-current={
-                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)))
+                  (page === item.id || item.pages?.includes(page))
                     ? "page"
                     : undefined
                 }
@@ -3830,6 +3828,7 @@ export default function DashboardPeserta() {
 
 
           <div className="dp-sidebar-bottom">
+            <small className="dp-menu-label">MANAJEMEN AKUN</small>
             <button
               type="button"
               className={`dp-menu ${
@@ -4441,6 +4440,16 @@ export default function DashboardPeserta() {
                   MONITORING
                   ====================================== */}
 
+              {[
+                [{ id: "monitoring", label: "Monitoring Mingguan" }, { id: "achievement", label: "Achievement OJT" }],
+                [{ id: "hasil", label: "Hasil Penilaian" }, { id: "rapor", label: "Rapor & Evaluasi" }],
+              ].filter((group) => group.some((item) => item.id === page)).map((group) => (
+                <div className="dp-tabs dp-report-tabs dp-no-print" key={group[0].id} aria-label="Submenu">
+                  {group.map((item) => (
+                    <button key={item.id} type="button" className={page === item.id ? "selected" : ""} aria-pressed={page === item.id} onClick={() => navigatePage(item.id)}>{item.label}</button>
+                  ))}
+                </div>
+              ))}
               {page === "monitoring" &&
                 renderWeeklyReport()}
 
@@ -4855,6 +4864,12 @@ export default function DashboardPeserta() {
                   SIMPER
                   ====================================== */}
 
+              {page === "simper" && (
+                <section className="dp-panel">
+                  <div className="dp-section-head"><h2>Lisensi &amp; Kompetensi</h2></div>
+                  <p className="dp-muted">Status SIMPER program tersedia di bawah. Kartu lisensi dan kompetensi belum diaktifkan.</p>
+                </section>
+              )}
               {page === "simper" && (
                 <section className="dp-panel">
                   <div className="dp-section-head">
