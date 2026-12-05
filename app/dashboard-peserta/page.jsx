@@ -55,6 +55,8 @@ const INPUT_MENUS = [
   { id: "posttest", label: "Input Post-Test", icon: "file" },
   { id: "praktik", label: "Input Praktik", icon: "tools", route: (id) => `/praktik/${id}` },
   { id: "samapta", label: "Input Samapta", icon: "run", route: (id) => `/samapta/${id}` },
+  { id: "lisensi", label: "Input Lisensi", icon: "shield" },
+  { id: "kompetensi", label: "Input Kompetensi", icon: "training" },
 ];
 
 // Materi konsisten dengan form Post-Test Mentor/Admin yang sudah dipakai.
@@ -166,7 +168,7 @@ function parseAchievementDescription(raw) {
 // Deskripsi panjang ditampilkan bila dibuka.
 // ======================================================
 
-const WEEKLY_SCHEDULE = [
+const ORIGINAL_WEEKLY_SCHEDULE = [
   // Jadwal Week 07 yang tercantum dalam Excel Link Andien.xlsx.
   // Materi tidak disebutkan dalam Excel, sehingga judulnya mengikuti tanggal.
   {
@@ -570,6 +572,8 @@ function getGlobalWeek(number) {
   const start = addDays("2026-09-20", (number - 2) * 7);
   return { number, start, end: addDays(start, 6) };
 }
+
+const WEEKLY_SCHEDULE = Array.from({length: TOTAL_WEEKS}, (_, i) => getGlobalWeek(i + 1)).flatMap(w => Array.from({length: 7}, (_, i) => addDays(w.start, i)).filter(date => [2,4].includes(parseDate(date).getUTCDay())).map(date => ORIGINAL_WEEKLY_SCHEDULE.find(e => e.type === "Post-Test" && e.start === date) || {id: `posttest-${date}`, week: w.number, start: date, end: date, type: "Post-Test", title: `Post-Test ${formatDate(date)}`, description: "Jadwal Post-Test. Materi dan link mengikuti arahan Mentor.", icon: "clipboard"}));
 
 function globalWeekOf(value) {
   const date = String(value ?? "").slice(0, 10);
@@ -1789,6 +1793,7 @@ export default function DashboardPeserta() {
   const [ownDate, setOwnDate] = useState(todayWITA());
   const [ownDescription, setOwnDescription] = useState("");
   const [ownDistance, setOwnDistance] = useState("");
+  const [ownMeters, setOwnMeters] = useState("0");
   const [ownFile, setOwnFile] = useState(null);
   const [ownSaving, setOwnSaving] = useState(false);
   const [ownMessage, setOwnMessage] = useState("");
@@ -3094,7 +3099,9 @@ export default function DashboardPeserta() {
     const selectedCode = ownSelectedType?.code || "";
     const selectedType = ownSelectedType;
     const isFisik = normalizeType(selectedType?.name) === "fisik";
-    const distance = Number(ownDistance);
+    const km = Number(ownDistance);
+    const meters = Number(ownMeters);
+    const distance = km + meters / 1000;
 
     if (!selectedType || !TARGETS.some((target) => normalizeType(target.name) === normalizeType(selectedType.name))) {
       setInputError("Kategori Achievement tidak valid.");
@@ -3108,7 +3115,7 @@ export default function DashboardPeserta() {
       setInputError("Deskripsi kegiatan wajib diisi.");
       return;
     }
-    if (isFisik && (!Number.isFinite(distance) || distance <= 0 || distance > 100)) {
+    if (isFisik && (ownDistance === "" || !Number.isInteger(km) || km < 0 || !Number.isInteger(meters) || meters < 0 || meters > 999 || distance <= 0 || distance > 100)) {
       setInputError("Jarak Fisik harus lebih dari 0 sampai 100 km.");
       return;
     }
@@ -3172,6 +3179,7 @@ export default function DashboardPeserta() {
       setWeeklyData(refreshed.weekly);
       setOwnDescription("");
       setOwnDistance("");
+      setOwnMeters("0");
       setOwnFile(null);
       if (ownFileInputRef.current) ownFileInputRef.current.value = "";
       setAchievementHistory(true);
@@ -4408,7 +4416,7 @@ export default function DashboardPeserta() {
                     </div>
                   </div>
                   {canInputOwnData ? (
-                    <div className="new-input-grid dp-no-print">{INPUT_MENUS.map(item=>{const desc={achievement:"Catat kegiatan fisik, training, sosialisasi, coaching, orientasi dan hazard.",posttest:"Input manual nilai sesuai arahan Mentor. Google Forms tidak perlu diulang.",praktik:"Catat hasil praktik dan evaluasi keterampilan.",samapta:"Catat hasil tes kesamaptaan jasmani."};return <article className="new-input" key={item.id}><i><Icon name={item.icon} size={42}/></i><h2>{item.label}</h2><p>{desc[item.id]}</p><button className="dp-button full" disabled={Boolean(openingInput)} onClick={()=>openOwnInput(item.id)}>Input Sekarang <Icon name="arrow"/></button></article>})}</div>
+                    <div className="new-input-grid dp-no-print">{INPUT_MENUS.map(item=>{const desc={achievement:"Catat kegiatan fisik, training, sosialisasi, coaching, orientasi dan hazard.",posttest:"Input manual nilai sesuai arahan Mentor. Google Forms tidak perlu diulang.",praktik:"Catat hasil praktik dan evaluasi keterampilan.",samapta:"Catat hasil tes kesamaptaan jasmani.",lisensi:"SIMPER, KIMPER dan Permit Gudang Handak.",kompetensi:"Catat sembilan jenis kompetensi peserta."};return <article className="new-input" key={item.id}><i><Icon name={item.icon} size={42}/></i><h2>{item.label}</h2><p>{desc[item.id]}</p><button className="dp-button full" disabled={Boolean(openingInput) || ["lisensi","kompetensi"].includes(item.id)} onClick={()=>openOwnInput(item.id)}>{["lisensi","kompetensi"].includes(item.id)?"Menunggu konfigurasi database":"Input Sekarang"} <Icon name="arrow"/></button></article>})}</div>
                   ) : (
                     <EmptyState>Input kegiatan hanya untuk akun peserta dengan program aktif.</EmptyState>
                   )}
@@ -4433,32 +4441,25 @@ export default function DashboardPeserta() {
                     </button>
                   </div>
                   {canInputOwnData && (
-                    <form className="dp-self-form dp-no-print" onSubmit={saveOwnAchievement}>
+                    <form className="dp-self-form achievement-redesign dp-no-print" onSubmit={saveOwnAchievement}>
                       <h3>Input Achievement Saya</h3>
                       <p>Isi kegiatan sendiri. Data baru berstatus Pending hingga diverifikasi Mentor.</p>
-                      <div className="dp-self-grid">
-                        <label>
-                          Kategori
-                          <select
-                            required
-                            value={ownSelectedType?.code || ""}
-                            onChange={(event) => setOwnCategory(event.target.value)}
-                          >
-                            {ownAvailableTypes.map((type) => (
-                                <option key={type.code} value={type.code}>{type.name}</option>
-                              ))}
-                          </select>
-                        </label>
-                        <label>
-                          Tanggal Pelaksanaan
-                          <input type="date" required value={ownDate} onChange={(event) => setOwnDate(event.target.value)} />
-                        </label>
+                      <div className="achievement-categories" role="group" aria-label="Kategori kegiatan">
+                        {ownAvailableTypes.map(type => <button type="button" key={type.code} aria-pressed={ownSelectedType?.code === type.code} className={ownSelectedType?.code === type.code ? "chosen" : ""} onClick={()=>setOwnCategory(type.code)}><Icon name="trophy" size={22}/>{type.name}</button>)}
                       </div>
+                      <label>Tanggal Pelaksanaan<input type="date" required value={ownDate} onChange={event=>setOwnDate(event.target.value)}/></label>
                       {normalizeType(ownSelectedType?.name) === "fisik" && (
-                        <label>
-                          Jarak Fisik (km)
-                          <input type="number" min="0.001" max="100" step="0.001" required value={ownDistance} onChange={(event) => setOwnDistance(event.target.value)} placeholder="Contoh: 3.250" />
-                        </label>
+                        <div className="achievement-distance">
+                          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:12}}>
+                            <label>Jarak Fisik (km)
+                              <input type="number" min="0" max="100" step="1" required value={ownDistance} onChange={(event) => setOwnDistance(event.target.value)} placeholder="Contoh: 3" />
+                            </label>
+                            <label>Tambahan Jarak (0–999 m)
+                              <input type="number" min="0" max="999" step="1" value={ownMeters} onChange={(event) => setOwnMeters(event.target.value)} placeholder="Contoh: 250" />
+                            </label>
+                          </div>
+                          <div className="achievement-total"><span>Total Jarak</span><strong>{(Number(ownDistance || 0) + Number(ownMeters || 0) / 1000).toLocaleString("id-ID",{minimumFractionDigits:3,maximumFractionDigits:3})} km</strong></div>
+                        </div>
                       )}
                       <label>
                         Deskripsi Kegiatan
@@ -4468,9 +4469,9 @@ export default function DashboardPeserta() {
                         Foto / Dokumen Pendukung (maksimal 5 MB)
                         <input ref={ownFileInputRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setOwnFile(event.target.files?.[0] || null)} />
                       </label>
-                      <button type="submit" className="dp-button" disabled={ownSaving}>
+                      <div className="achievement-actions"><button type="button" className="dp-button secondary" onClick={()=>navigatePage("input-kegiatan")} disabled={ownSaving}>Kembali</button><button type="submit" className="dp-button" disabled={ownSaving}>
                         {ownSaving ? "Menyimpan..." : "Kirim Achievement Saya"}
-                      </button>
+                      </button></div>
                       {ownMessage && <div className="dp-alert" role="status">{ownMessage}</div>}
                     </form>
                   )}
@@ -4928,6 +4929,8 @@ export default function DashboardPeserta() {
 // ======================================================
 
 const dashboardCSS = `
+.achievement-redesign{padding:24px;gap:20px;border:1px solid #b89a48}.achievement-categories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.achievement-categories button{display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--dp-border);border-radius:10px;background:var(--dp-surface);color:var(--dp-text);font-weight:700;text-align:left}.achievement-categories button svg{color:#d7ad45}.achievement-categories button.chosen{background:#08794f;color:white;border-color:#56e6a1}.achievement-distance{display:grid;gap:16px;padding:18px;border:1px solid #b89a48;border-radius:12px}.achievement-total{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--dp-surface);padding:16px;border-radius:10px}.achievement-total strong{font-size:26px;color:var(--dp-accent)}.achievement-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}.achievement-redesign input[type=file]{padding:20px;border-style:dashed}.achievement-redesign textarea{min-height:100px}@media(max-width:650px){.achievement-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.achievement-redesign{padding:14px}}
+
   .dp-app {
     color-scheme: light;
     --dp-bg: #f2f7fb;
