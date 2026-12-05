@@ -382,7 +382,6 @@ export default function VerifikasiKegiatanPage() {
         .select("id,participant_id,mentor_id,site,status,start_date,end_date")
         .in("status", ["active", "approved"])
         .order("start_date", { ascending: false });
-      if (role === "mentor") programQuery = programQuery.eq("mentor_id", user.id);
 
       const { data: rawPrograms, error: programError } = await programQuery;
       if (programError) throw new Error(`Program OJT: ${programError.message}`);
