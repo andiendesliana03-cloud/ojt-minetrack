@@ -659,6 +659,7 @@ export default function MentorDashboard() {
 
   const [access, setAccess] = useState("checking");
   const [maintenance, setMaintenance] = useState(null);
+  const [maintenanceSaving, setMaintenanceSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
@@ -732,6 +733,32 @@ export default function MentorDashboard() {
     }
 
     return data.maintenance_mode;
+  }
+
+  async function toggleMaintenance() {
+    if (!isAdmin || access !== "allowed" || maintenanceSaving || typeof maintenance !== "boolean") return;
+    const next = !maintenance;
+    if (!window.confirm(next ? "Aktifkan Maintenance Mode? Akses non-Admin dapat dibatasi." : "Nonaktifkan Maintenance Mode?")) return;
+    setMaintenanceSaving(true);
+    setError("");
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user || user.id !== account?.id) throw new Error("Sesi akun tidak valid.");
+      const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+      if (profileError) throw profileError;
+      if (clean(profile?.role) !== "admin") throw new Error("Hanya Administrator yang dapat mengubah Maintenance Mode.");
+      const { data, error: updateError } = await supabase.from("app_settings")
+        .update({ maintenance_mode: next }).eq("id", 1).eq("maintenance_mode", maintenance)
+        .select("maintenance_mode").maybeSingle();
+      if (updateError) throw updateError;
+      if (data?.maintenance_mode !== next) throw new Error("Status tidak berubah. Periksa izin RLS atau refresh status sistem.");
+      setMaintenance(await maintenanceStatus());
+    } catch (err) {
+      setError(`Maintenance Mode: ${err?.message || "Gagal menyimpan pengaturan."}`);
+      try { setMaintenance(await maintenanceStatus()); } catch { setMaintenance(null); }
+    } finally {
+      setMaintenanceSaving(false);
+    }
   }
 
   // ===================================================
@@ -1020,7 +1047,7 @@ export default function MentorDashboard() {
   // =====================================================
 
   useEffect(() => {
-    if (!isAdmin || access !== "allowed") return;
+    if (!isAdmin || access !== "allowed" || maintenanceSaving) return;
 
     let active = true;
 
@@ -1046,7 +1073,7 @@ export default function MentorDashboard() {
     };
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, access]);
+  }, [isAdmin, access, maintenanceSaving]);
 
   // =====================================================
   // REFRESH & LOGOUT
@@ -1808,6 +1835,17 @@ export default function MentorDashboard() {
             </div>
 
             <div className="mt-toolbar-actions">
+              {isAdmin && (
+                <button type="button" className="mt-theme-button"
+                  onClick={toggleMaintenance}
+                  disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
+                  aria-pressed={maintenance === true}
+                  title="Pengaturan Maintenance Mode khusus Administrator">
+                  <Icon name="tools" size={18} />
+                  {maintenanceSaving ? "Menyimpan..." : maintenance === true ? "Maintenance: ON" : maintenance === false ? "Maintenance: OFF" : "Maintenance: Status tidak tersedia"}
+                </button>
+              )}
+
               <button
                 type="button"
                 className="mt-theme-button"
