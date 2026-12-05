@@ -42,14 +42,9 @@ const META_START = "[[SIMPER_V2]]";
 const META_END = "[[/SIMPER_V2]]";
 
 const MENUS = [
-  { id: "dashboard", label: "Dashboard", icon: "home" },
-  { id: "jadwal", label: "Jadwal Kegiatan", icon: "calendar" },
-  { id: "monitoring", label: "Monitoring Mingguan", icon: "chart" },
-  { id: "achievement", label: "Achievement OJT", icon: "trophy" },
-  { id: "hasil", label: "Hasil Penilaian", icon: "file" },
-  { id: "input-kegiatan", label: "Input Kegiatan", icon: "clipboard" },
-  { id: "simper", label: "Status SIMPER", icon: "shield" },
-  { id: "rapor", label: "Rapor & Evaluasi", icon: "file" },
+ {id:"dashboard",label:"Dashboard",icon:"home"}, {id:"jadwal",label:"Jadwal Kegiatan",icon:"calendar"},
+ {id:"input-kegiatan",label:"Input Kegiatan",icon:"clipboard"}, {id:"monitoring",label:"Monitoring & Achievement",icon:"chart"},
+ {id:"hasil",label:"Penilaian & Evaluasi",icon:"file"}, {id:"simper",label:"Lisensi & Kompetensi",icon:"shield"}
 ];
 
 // MENU INPUT: satu akses terpusat; link Google Forms tetap di Jadwal Kegiatan.
@@ -69,15 +64,15 @@ const POST_TEST_MATERIALS = [
 ];
 
 const PAGE_TITLES = {
-  dashboard: "Dashboard Peserta OJT",
+  dashboard: "Dashboard Peserta OJT MineTrack",
   jadwal: "Jadwal Kegiatan",
-  monitoring: "Monitoring Mingguan",
+  monitoring: "Monitoring & Achievement",
   achievement: "Achievement OJT",
   "input-achievement": "Input Achievement",
-  hasil: "Hasil Penilaian",
+  hasil: "Penilaian & Evaluasi",
   "input-kegiatan": "Input Kegiatan",
   "input-posttest": "Input Post-Test",
-  simper: "Status SIMPER",
+  simper: "Lisensi & Kompetensi",
   rapor: "Rapor & Evaluasi",
   profil: "Profil Akun",
 };
@@ -1386,6 +1381,8 @@ function ActivityItem({ activity, programId, canAccessPostTest }) {
     </div>
   );
 }
+
+function MonthCalendar({onWeek}) { const [month,setMonth]=useState(()=>todayWITA().slice(0,7)); const first=parseDate(month+"-01"); const offset=first.getUTCDay(); const count=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate(); const shift=n=>setMonth(new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+n,1)).toISOString().slice(0,7)); return <div className="new-calendar"><div className="dp-section-head"><button className="dp-button secondary" onClick={()=>shift(-1)}>‹</button><h2>{first.toLocaleDateString("id-ID",{month:"long",year:"numeric",timeZone:"UTC"})}</h2><button className="dp-button secondary" onClick={()=>shift(1)}>›</button></div><div className="new-cal-grid">{["Min","Sen","Sel","Rab","Kam","Jum","Sab"].map(d=><strong key={d}>{d}</strong>)}{Array.from({length:offset},(_,i)=><span key={`blank${i}`}/>)}{Array.from({length:count},(_,i)=>{const date=month+"-"+String(i+1).padStart(2,"0");const events=WEEKLY_SCHEDULE.filter(e=>e.start<=date&&e.end>=date);const week=globalWeekOf(date);return <button key={date} disabled={!week} className={date===todayWITA()?"today":""} onClick={()=>onWeek(week)}><strong>{i+1}</strong>{events.map(e=><small key={e.id} className={e.type==="Post-Test"?"exam":"practice"}>{e.type}</small>)}</button>})}</div></div> }
 
 function CategoryCards({ categories }) {
   return (
@@ -3750,7 +3747,7 @@ export default function DashboardPeserta() {
         </button>
 
         <span className="dp-top-description">
-          Emergency Response Group · PT Berau Coal
+          Emergency Response & Safety System
         </span>
 
         <div className="dp-user">
@@ -3782,7 +3779,7 @@ export default function DashboardPeserta() {
           }`}
         >
           <div className="dp-sidebar-brand">
-
+            
 
             <strong>
               OJT <span>MineTrack</span>{" "}
@@ -3806,7 +3803,7 @@ export default function DashboardPeserta() {
                 type="button"
                 key={item.id}
                 className={`dp-menu ${
-                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)))
+                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)) || (item.id === "monitoring" && page === "achievement") || (item.id === "hasil" && page === "rapor"))
                     ? "active"
                     : ""
                 }`}
@@ -3814,7 +3811,7 @@ export default function DashboardPeserta() {
                   navigatePage(item.id)
                 }
                 aria-current={
-                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)))
+                  (page === item.id || (item.id === "input-kegiatan" && ["input-achievement", "input-posttest"].includes(page)) || (item.id === "monitoring" && page === "achievement") || (item.id === "hasil" && page === "rapor"))
                     ? "page"
                     : undefined
                 }
@@ -4174,171 +4171,15 @@ export default function DashboardPeserta() {
                     </span>
                   </section>
 
-                  <div className="dp-red-kpis">
-                    {[
-                      ["calendar", "Minggu Program", `${currentWeek} / ${TOTAL_WEEKS}`, "jadwal"],
-                      ["chart", "Progres OJT", `${progress.activityPercent}%`, "monitoring"],
-                      ["trophy", "Achievement OJT", `${progress.achievement}%`, "achievement"],
-                      ["shield", "Status SIMPER", progress.simperIssued ? "Terbit" : `${progress.simperCompleted}/3`, "simper"],
-                    ].map(([icon,label,value,dest]) => <button type="button" key={dest} className="dp-red-kpi" onClick={() => navigatePage(dest)}><span className="dp-red-icon"><Icon name={icon} size={26}/></span><span><small>{label}</small><strong>{value}</strong></span></button>)}
+                  <div className="new-kpis">
+                    {[["calendar","Periode OJT",`${formatShort(program.start_date)} – ${formatDate(program.end_date)}`],["calendar","Minggu Berjalan",`${currentWeek} / ${TOTAL_WEEKS}`],["chart","Progres OJT",`${progress.activityPercent}%`],["shield","Status Program","Aktif"]].map(([icon,label,value])=><article className="new-kpi" key={label}><i><Icon name={icon} size={28}/></i><div><small>{label}</small><strong>{value}</strong></div></article>)}
                   </div>
-                  <div className="dp-red-overview">
-                    <section className="dp-panel dp-red-progress"><h2>Progres Program OJT</h2><div className="dp-red-ring" style={{"--ring": `${clamp(progress.activityPercent)}%`}}><div><strong>{progress.activityPercent}%</strong><small>Progres OJT</small></div></div><p>{progress.activityWeeks} dari {TOTAL_WEEKS} minggu tercatat</p><button type="button" className="dp-button secondary full" onClick={() => navigatePage("monitoring")}>Lihat Monitoring</button></section>
-                    <section className="dp-panel"><div className="dp-section-head"><h2>Target Achievement Program</h2><button type="button" className="dp-text-button" onClick={() => navigatePage("achievement")}>Detail</button></div><div className="dp-red-targets">{categories.map(item => <div key={item.name}><span><Icon name={item.icon} size={18}/>{item.name}</span><strong>{amountText(item.amount)} / {item.target}</strong><ProgressBar value={item.progress}/></div>)}</div></section>
-                    <section className="dp-panel dp-red-notices"><h2>Informasi Kegiatan</h2><div><Icon name="calendar"/><span>Jadwal minggu ini<strong>{dashboardSchedule.length} kegiatan</strong></span></div><div><Icon name="clipboard"/><span>Catatan minggu ini<strong>{dashboardWeekly.total} catatan</strong></span></div><div><Icon name="shield"/><span>Status SIMPER<strong>{progress.simperIssued ? "Sudah terbit" : "Belum terbit"}</strong></span></div><button type="button" className="dp-button secondary full" onClick={() => navigatePage("jadwal")}>Lihat Jadwal</button></section>
+                  <div className="new-overview">
+                    <section className="dp-panel"><h2>Progres Program OJT</h2><div className="new-ring" style={{"--pct":`${clamp(progress.activityPercent)}%`}}><div><strong>{progress.activityPercent}%</strong><small>Progres OJT</small></div></div><p className="dp-muted">{progress.activityWeeks} dari {TOTAL_WEEKS} minggu tercatat</p><div className="new-legend"><span>● Terverifikasi: {weeklyData.achievements.filter(r=>normalize(r.status)==="verified").length}</span><span>● Pending: {weeklyData.achievements.filter(r=>normalize(r.status)==="pending").length}</span></div></section>
+                    <section className="dp-panel"><h2>Target Achievement Program</h2>{categories.map(c=><div className="new-target" key={c.name}><div><Icon name={c.icon}/><strong>{c.name}</strong><span>{amountText(c.amount)} / {c.target}</span></div><ProgressBar value={c.progress}/></div>)}<button className="dp-button full" onClick={()=>navigatePage("achievement")}>Lihat Detail</button></section>
+                    <section className="dp-panel"><h2>Informasi Kegiatan</h2><p>Jadwal minggu ini</p><h3>{dashboardSchedule.length} kegiatan</h3><p>Catatan minggu ini</p><h3>{dashboardWeekly.total} catatan</h3><p>Status SIMPER</p><h3>{progress.simperIssued?"Sudah Terbit":"Belum Terbit"}</h3><button className="dp-button full" onClick={()=>navigatePage("jadwal")}>Lihat Jadwal</button></section>
                   </div>
-                  {canInputOwnData && (
-                    <section className="dp-panel dp-input-panel dp-no-print">
-                      <div className="dp-section-head">
-                        <div>
-                          <h2>Input Kegiatan Saya</h2>
-                          <p className="dp-input-subtitle">
-                            Catat capaian OJT pada program sendiri. Verifikasi tetap oleh Mentor.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="dp-input-grid">
-                        {INPUT_MENUS.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="dp-input-card"
-                            disabled={Boolean(openingInput)}
-                            onClick={() => openOwnInput(item.id)}
-                          >
-                            <Icon name={item.icon} size={23} />
-                            <span>{openingInput === item.id ? "Membuka..." : item.label}</span>
-                            <Icon name="arrow" size={16} />
-                          </button>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-
-                  <div className="dp-columns">
-                    <section className="dp-panel">
-                      <div className="dp-section-head">
-                        <h2>
-                          Jadwal Minggu Ini
-                        </h2>
-
-                        <span className="dp-muted">
-                          {weekLabel(
-                            currentWeek
-                          )}
-                        </span>
-                      </div>
-
-                      {dashboardSchedule.length ? (
-                        dashboardSchedule.map(
-                          (item) => (
-                            <ActivityItem
-                              key={item.id}
-                              activity={item}
-                              programId={program?.id}
-                              canAccessPostTest={canInputOwnData}
-                            />
-                          )
-                        )
-                      ) : (
-                        <EmptyState>
-                          Belum ada jadwal.
-                        </EmptyState>
-                      )}
-
-                      <button
-                        type="button"
-                        className="dp-button secondary full"
-                        onClick={() =>
-                          navigatePage(
-                            "jadwal"
-                          )
-                        }
-                      >
-                        Semua Jadwal
-
-                        <Icon
-                          name="arrow"
-                          size={16}
-                        />
-                      </button>
-                    </section>
-
-                    <section className="dp-panel">
-                      <div className="dp-section-head">
-                        <h2>
-                          Ringkasan Mingguan
-                        </h2>
-
-                        <span className="dp-muted">
-                          {weekLabel(
-                            currentWeek
-                          )}
-                        </span>
-                      </div>
-
-                      <div className="dp-stat-grid two">
-                        <Stat
-                          label="Rata-rata Nilai"
-                          value={scoreText(
-                            dashboardWeekly.average
-                          )}
-                        />
-
-                        <Stat
-                          label="Catatan Minggu Ini"
-                          value={
-                            dashboardWeekly.total
-                          }
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        className="dp-button secondary full"
-                        onClick={() => {
-                          setSelectedWeek(
-                            currentWeek
-                          );
-
-                          navigatePage(
-                            "monitoring"
-                          );
-                        }}
-                      >
-                        Monitoring Mingguan
-
-                        <Icon
-                          name="arrow"
-                          size={16}
-                        />
-                      </button>
-
-                      <div className="dp-subheading">
-                        <h3>
-                          Achievement Program
-                        </h3>
-
-                        <button
-                          type="button"
-                          className="dp-text-button"
-                          onClick={() =>
-                            navigatePage(
-                              "achievement"
-                            )
-                          }
-                        >
-                          Detail
-                        </button>
-                      </div>
-
-                      <CategoryCards
-                        categories={
-                          categories
-                        }
-                      />
-                    </section>
-                  </div>
+                  <section className="dp-panel"><h2>Akses Cepat</h2><div className="new-quick">{MENUS.filter(m=>m.id!=="dashboard"&&(m.id!=="input-kegiatan"||canInputOwnData)).map(m=><button className="dp-input-card" key={m.id} onClick={()=>navigatePage(m.id)}><Icon name={m.icon} size={26}/><span>{m.label}</span><Icon name="arrow"/></button>)}</div></section>
                 </>
               )}
 
@@ -4366,6 +4207,7 @@ export default function DashboardPeserta() {
                     />
                   </div>
 
+                  <MonthCalendar onWeek={setSelectedWeek}/>
                   <div className="dp-week-info">
                     <strong>
                       {weekLabel(
@@ -4428,6 +4270,7 @@ export default function DashboardPeserta() {
                   MONITORING
                   ====================================== */}
 
+              {["monitoring","achievement"].includes(page) && <><div className="new-tabs">{[["monitoring","Monitoring Mingguan"],["achievement","Achievement OJT"]].map(([id,label])=><button key={id} className={page===id?"selected":""} onClick={()=>navigatePage(id)}>{label}</button>)}</div>{page==="monitoring" && <section className="dp-panel"><h2>Realisasi vs Target Mingguan</h2><div className="new-bars">{weeklyCategories.map(c=><div key={c.name}><div className="new-bar-pair"><i style={{height:`${100*c.amount/Math.max(c.amount,c.target,1)}%`}} title={`Realisasi ${c.amount}`}/><i style={{height:`${100*c.target/Math.max(c.amount,c.target,1)}%`}} title={`Target ${c.target}`}/></div><strong>{c.name}</strong><small>{amountText(c.amount)} / {c.target}</small></div>)}</div><p className="dp-muted">Hijau: realisasi terverifikasi · Emas: target. Skala per kategori.</p></section>}</>}
               {page === "monitoring" &&
                 renderWeeklyReport()}
 
@@ -4565,21 +4408,7 @@ export default function DashboardPeserta() {
                     </div>
                   </div>
                   {canInputOwnData ? (
-                    <div className="dp-input-grid dp-no-print">
-                      {INPUT_MENUS.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="dp-input-card"
-                          disabled={Boolean(openingInput)}
-                          onClick={() => openOwnInput(item.id)}
-                        >
-                          <Icon name={item.icon} size={23} />
-                          <span>{item.label}</span>
-                          <Icon name="arrow" size={16} />
-                        </button>
-                      ))}
-                    </div>
+                    <div className="new-input-grid dp-no-print">{INPUT_MENUS.map(item=>{const desc={achievement:"Catat kegiatan fisik, training, sosialisasi, coaching, orientasi dan hazard.",posttest:"Input manual nilai sesuai arahan Mentor. Google Forms tidak perlu diulang.",praktik:"Catat hasil praktik dan evaluasi keterampilan.",samapta:"Catat hasil tes kesamaptaan jasmani."};return <article className="new-input" key={item.id}><i><Icon name={item.icon} size={42}/></i><h2>{item.label}</h2><p>{desc[item.id]}</p><button className="dp-button full" disabled={Boolean(openingInput)} onClick={()=>openOwnInput(item.id)}>Input Sekarang <Icon name="arrow"/></button></article>})}</div>
                   ) : (
                     <EmptyState>Input kegiatan hanya untuk akun peserta dengan program aktif.</EmptyState>
                   )}
@@ -4744,6 +4573,7 @@ export default function DashboardPeserta() {
                   HASIL POST-TEST & PRAKTIK
                   ====================================== */}
 
+              {["hasil","rapor"].includes(page) && <div className="new-tabs"><button className={page==="hasil"&&resultTab==="posttest"?"selected":""} onClick={()=>{setResultTab("posttest");navigatePage("hasil")}}>Hasil Post-Test</button><button className={page==="hasil"&&resultTab==="praktik"?"selected":""} onClick={()=>{setResultTab("praktik");navigatePage("hasil")}}>Hasil Praktik</button><button className={page==="rapor"?"selected":""} onClick={()=>navigatePage("rapor")}>Rapor & Evaluasi</button></div>}
               {page === "hasil" && (
                 <section className="dp-panel">
                   <div className="dp-section-head">
@@ -4786,6 +4616,8 @@ export default function DashboardPeserta() {
                     </div>
                   </div>
 
+                  <p className="dp-muted">Input nilai melalui menu Input Kegiatan.</p>
+
                   <div className="dp-stat-grid two">
                     <Stat
                       label="Rata-rata Seluruh Nilai"
@@ -4821,6 +4653,7 @@ export default function DashboardPeserta() {
                   SIMPER
                   ====================================== */}
 
+              {page === "simper" && <><section className="dp-panel"><h2>Lisensi</h2><div className="new-license-grid">{["SIMPER","KIMPER","Permit Gudang Handak"].map(name=><article key={name}><Icon name="shield" size={32}/><h3>{name}</h3><small>{name==="SIMPER"?(progress.simperIssued?"Sudah Terbit":"Belum Terbit"):"Data belum terhubung"}</small></article>)}</div></section><section className="dp-panel"><h2>Kompetensi</h2><div className="new-license-grid">{["KMKOP Ketinggian","Panas","Ruang Terbatas","Dekat Air","IKPM","KMKOP Dasar Listrik","KPP (Peledakan)","Land Clearing","Tunnel"].map(name=><article key={name}><Icon name="training" size={28}/><h3>{name}</h3><small>Data belum terhubung</small></article>)}</div></section><section className="dp-panel"><h2>Kartu Digital & Masa Berlaku</h2><p>Belum tersedia. Penyimpanan lisensi dan kompetensi perlu dihubungkan ke database sebelum kartu dapat diterbitkan.</p></section></>}
               {page === "simper" && (
                 <section className="dp-panel">
                   <div className="dp-section-head">
@@ -6521,36 +6354,9 @@ const dashboardCSS = `
     }
   }
 
-  @media screen {
-  html[data-theme="dark"] .dp-app { --dp-bg:#041b19; --dp-surface:#0c2b26; --dp-soft:#10382f; --dp-border:#315449; --dp-accent:#63e6a4; --dp-tint:#104535; --dp-topbar:#061f1c; --dp-muted:#b4cbc1; }
-  .dp-sidebar-brand { padding-top:24px; padding-bottom:24px; }
-  .dp-sidebar-brand > strong { font-size:22px; }
-  .dp-menu.active { background:linear-gradient(110deg,#087f50,#0aab68); color:white; box-shadow:0 5px 18px #008a5030; }
-  .dp-panel { border-radius:15px; }
-  .dp-hero { border:1px solid #c6a45d; min-height:175px; }
-  .dp-hero > small { color:#f4d37a; }
-  .dp-red-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0; }
-  .dp-red-kpi { text-align:left; display:flex; align-items:center; gap:12px; min-width:0; min-height:100px; padding:16px; border:1px solid var(--dp-border); border-radius:14px; background:var(--dp-surface); color:var(--dp-text); }
-  .dp-red-kpi:hover { border-color:var(--dp-accent); }
-  .dp-red-icon { display:grid; place-items:center; width:48px; height:48px; flex-shrink:0; border-radius:12px; background:#126447; color:#b0ffce; }
-  .dp-red-kpi:nth-child(even) .dp-red-icon { background:#715623; color:#ffe29a; }
-  .dp-red-kpi small,.dp-red-ring small { display:block; color:var(--dp-muted); font-size:12px; }
-  .dp-red-kpi strong { display:block; font-size:25px; }
-  .dp-red-overview { display:grid; grid-template-columns:1fr 1.5fr 1fr; gap:14px; margin-bottom:18px; align-items:stretch; }
-  .dp-red-overview h2 { font-size:16px; margin:0 0 14px; }
-  .dp-red-ring { width:156px; height:156px; max-width:100%; aspect-ratio:1; border-radius:50%; background:conic-gradient(#18bd79 var(--ring),var(--dp-border) 0); display:grid; place-items:center; margin:18px auto; }
-  .dp-red-ring > div { width:78%; height:78%; border-radius:50%; background:var(--dp-surface); display:flex; flex-direction:column; align-items:center; justify-content:center; }
-  .dp-red-ring strong { font-size:32px; color:var(--dp-accent); }
-  .dp-red-progress p { text-align:center; color:var(--dp-muted); font-size:12px; }
-  .dp-red-targets { display:grid; gap:12px; }
-  .dp-red-targets > div { display:grid; grid-template-columns:1fr auto; gap:5px; font-size:12px; }
-  .dp-red-targets > div > span { display:flex; align-items:center; gap:7px; }
-  .dp-red-targets .dp-progress { grid-column:1/-1; }
-  .dp-red-notices > div { display:flex; gap:10px; padding:13px 0; border-bottom:1px solid var(--dp-border); font-size:12px; }
-  .dp-red-notices > div > svg { color:#c6a45d; flex-shrink:0; }
-  .dp-red-notices strong { display:block; font-size:14px; }
-  .dp-red-notices .dp-button { margin-top:14px; }
-  @media(max-width:1100px){ .dp-red-overview { grid-template-columns:1fr 1fr; } .dp-red-notices { grid-column:1/-1; } .dp-red-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  @media(max-width:600px){ .dp-red-overview { grid-template-columns:1fr; } .dp-red-kpi { padding:10px; gap:8px; min-height:85px; } .dp-red-icon { width:34px;height:34px; } .dp-red-kpi strong { font-size:19px; } }
-  }
+@media screen {
+html[data-theme="dark"] .dp-app{--dp-bg:#041b19;--dp-surface:#10352f;--dp-soft:#0b2a26;--dp-border:#28554a;--dp-text:#f1fff8;--dp-muted:#b4d2c5;--dp-accent:#56e6a1;--dp-tint:#123f33;--dp-topbar:#061f1b;--dp-shadow:none}
+html[data-theme="dark"] .dp-sidebar{background:#092d28}.dp-menu{font-size:14px;min-height:54px}.dp-menu.active{background:#009e60;color:white}.dp-menu.active svg{color:#fff}.dp-sidebar-brand{padding-top:14px}.dp-main{padding:24px}.dp-panel{border-radius:14px;padding:22px}.dp-panel h2{font-size:18px}.dp-hero{min-height:155px;border:1px solid #b89a48;margin-bottom:18px}.dp-progress{height:9px}.dp-progress span{background:#24c985}.new-kpis,.new-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.new-kpi{display:flex;gap:14px;align-items:center;background:var(--dp-surface);border:1px solid var(--dp-border);border-radius:13px;padding:20px;min-height:112px}.new-kpi i,.new-input i{color:#e6b94d;background:#a58a2522;border-radius:12px;padding:12px;display:grid;place-items:center}.new-kpi small,.new-kpi strong{display:block}.new-kpi strong{font-size:23px;line-height:1.25}.new-overview{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:14px;margin-bottom:18px}.new-overview .dp-panel{margin:0;min-width:0}.new-ring{width:166px;height:166px;border-radius:50%;background:conic-gradient(#24c985 var(--pct),var(--dp-border) 0);display:grid;place-items:center;margin:24px auto}.new-ring>div{width:132px;height:132px;background:var(--dp-surface);border-radius:50%;display:grid;place-content:center;text-align:center}.new-ring strong{font-size:36px;color:var(--dp-accent)}.new-legend{display:grid;gap:8px;font-size:13px}.new-legend span:first-child{color:var(--dp-accent)}.new-legend span:last-child{color:#d7a83d}.new-target{margin:14px 0}.new-target>div:first-child{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px}.new-target span{margin-left:auto}.new-target svg{color:var(--dp-accent)}.new-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.new-tabs button{padding:13px 20px;border:1px solid var(--dp-border);border-radius:8px;background:var(--dp-surface);color:var(--dp-text);font-weight:700}.new-tabs .selected{background:#009e60;color:white}.new-input-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.new-input{position:relative;overflow:hidden;border:1px solid var(--dp-border);background:var(--dp-soft);border-radius:16px;padding:28px;min-height:250px;display:flex;flex-direction:column;align-items:flex-start}.new-input:after{content:"";position:absolute;right:0;top:0;border-top:48px solid #d7ad45;border-left:48px solid transparent}.new-input p{color:var(--dp-muted);flex:1}.new-input h2{font-size:23px;margin:14px 0 0}.new-input .dp-button{background:#009e60;color:white}.new-license-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.new-license-grid article{padding:22px;border:1px solid var(--dp-border);border-radius:12px;background:var(--dp-soft)}.new-license-grid svg{color:#d7ad45}.new-license-grid small{color:var(--dp-muted)}.new-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;text-align:center}.new-bars strong,.new-bars small{display:block;font-size:12px}.new-bar-pair{height:150px;display:flex;align-items:flex-end;justify-content:center;gap:6px;border-bottom:1px solid var(--dp-border);margin-bottom:10px}.new-bar-pair i{width:26%;background:#24c985;border-radius:5px 5px 0 0}.new-bar-pair i+i{background:#d7ad45}.new-calendar{margin:18px 0}.new-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.new-cal-grid>strong{text-align:center}.new-cal-grid button{min-height:78px;background:var(--dp-soft);border:1px solid var(--dp-border);color:var(--dp-text);border-radius:7px;text-align:left;padding:8px;display:flex;flex-direction:column;gap:4px}.new-cal-grid button.today{border:2px solid #d7ad45}.new-cal-grid small{font-size:10px;background:#08794f;color:white;padding:2px 5px;border-radius:4px}.new-cal-grid small.exam{background:#80601e}
+@media(max-width:1100px){.new-overview{grid-template-columns:1fr 1fr}.new-overview>section:last-child{grid-column:1/-1}.new-kpis,.new-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.dp-main{padding:12px}.new-overview,.new-input-grid{grid-template-columns:1fr}.new-license-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.new-kpi{padding:10px;gap:8px}.new-kpi strong{font-size:16px}.new-kpi i{padding:6px}.new-cal-grid button{padding:3px;min-height:60px}.new-cal-grid small{font-size:8px;padding:1px}.new-bars{gap:3px}.new-bars strong{font-size:9px}.dp-panel{padding:15px}}
+}
 `;
