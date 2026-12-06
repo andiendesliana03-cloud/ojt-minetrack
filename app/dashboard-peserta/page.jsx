@@ -1221,8 +1221,6 @@ function Stat({ label, value }) {
 // Keduanya diberikan oleh Edge Function posttest-access
 // hanya pada tanggal ujian dan kepada Peserta aktif.
 // ======================================================
-const POST_TEST_DATES_FROM_EXCEL = ["2026-10-27", "2026-10-29", "2026-11-03", "2026-11-05", "2026-11-10", "2026-11-12", "2026-11-17", "2026-11-19", "2026-11-24", "2026-11-26", "2026-12-01", "2026-12-03"];
-
 function PostTestAccess({ activity, programId, canAccess }) {
   const [dateNow, setDateNow] = useState(todayWITA());
   const [credentials, setCredentials] = useState(null);
@@ -1252,13 +1250,12 @@ function PostTestAccess({ activity, programId, canAccess }) {
   if (normalizeType(activity.type) !== "posttest") return null;
 
   const date = activity.start;
-  const known = activity.start === activity.end &&
-    POST_TEST_DATES_FROM_EXCEL.includes(date);
+  const known = activity.start === activity.end;
 
   if (!known) {
     return (
       <p className="dp-posttest-note">
-        Link dan password Post-Test belum tercantum pada data Excel.
+        Jadwal Post-Test tidak valid.
       </p>
     );
   }
@@ -1283,7 +1280,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
   }
 
   async function showLink() {
-    if (busy || dateNow !== date || !canAccess) return;
+    if (busy || todayWITA() !== date || !canAccess || !programId) return;
     setBusy(true);
     setMessage("");
     setCredentials(null);
@@ -1300,6 +1297,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
         } catch {}
         throw new Error(detail);
       }
+      if (todayWITA() !== date) return;
       if (!data?.available) {
         throw new Error(
           data?.message || "Link belum tersedia pada tanggal ini."
@@ -1353,6 +1351,27 @@ function PostTestAccess({ activity, programId, canAccess }) {
       {message && <p className="dp-posttest-error" role="alert">{message}</p>}
     </div>
   );
+}
+
+function DashboardPostTestAgenda({programId, canAccess}) {
+  const [dateNow,setDateNow]=useState(todayWITA);
+  useEffect(()=>{
+    const refresh=()=>setDateNow(todayWITA());
+    const timer=window.setInterval(refresh,30000);
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+  },[]);
+  const agenda=WEEKLY_SCHEDULE.filter(e=>e.start>=dateNow).slice(0,2);
+  return agenda.length ? agenda.map(e=>(
+    <div key={e.id} className="dp-posttest-box" style={{marginTop:10,padding:12}}>
+      <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <Icon name="calendar" size={23}/>
+        <div><strong>{e.title}</strong><div className="dp-muted">{formatDate(e.start)}</div></div>
+      </div>
+      {e.start===dateNow ? <PostTestAccess activity={e} programId={programId} canAccess={canAccess}/> : <button type="button" className="dp-button secondary full" disabled>Belum tersedia · {formatDate(e.start)}</button>}
+    </div>
+  )) : <EmptyState>Belum ada agenda mendatang.</EmptyState>;
 }
 
 function ActivityItem({ activity, programId, canAccessPostTest }) {
@@ -4128,7 +4147,12 @@ export default function DashboardPeserta() {
                   <div className="new-overview">
                     <section className="dp-panel"><h2>Progres Program OJT</h2><div className="new-ring" style={{"--pct":`${clamp(progress.activityPercent)}%`}}><div><strong>{progress.activityPercent}%</strong><small>Progres OJT</small></div></div><p className="dp-muted">{progress.activityWeeks} dari {TOTAL_WEEKS} minggu tercatat</p><div className="new-legend"><span>● Terverifikasi: {weeklyData.achievements.filter(r=>normalize(r.status)==="verified").length}</span><span>● Pending: {weeklyData.achievements.filter(r=>normalize(r.status)==="pending").length}</span></div></section>
                     <section className="dp-panel"><h2>Target Achievement Program</h2>{categories.map(c=><div className="new-target" key={c.name}><div><Icon name={c.icon}/><strong>{c.name}</strong><span>{amountText(c.amount)} / {c.target}</span></div><ProgressBar value={c.progress}/></div>)}<button className="dp-button full" onClick={()=>navigatePage("achievement")}>Lihat Detail</button></section>
-                    <section className="dp-panel final-agenda"><h2><Icon name="calendar"/> Agenda Mendatang</h2><p className="dp-muted">Jadwal kegiatan OJT berikutnya</p>{WEEKLY_SCHEDULE.filter(e=>e.start>=todayWITA()).slice(0,2).map(e=><button key={e.id} className="final-notice" onClick={()=>{setSelectedWeek(e.week);navigatePage("jadwal")}}><Icon name="calendar"/><span><strong>{e.title}</strong><small>{formatDate(e.start)}</small></span><Icon name="right"/></button>)}{!WEEKLY_SCHEDULE.some(e=>e.start>=todayWITA())&&<EmptyState>Belum ada agenda mendatang.</EmptyState>}<button className="dp-button full" onClick={()=>navigatePage("jadwal")}>Lihat Kalender Kegiatan</button></section>
+                    <section className="dp-panel final-agenda">
+                      <h2><Icon name="calendar"/> Agenda Mendatang</h2>
+                      <p className="dp-muted">Jadwal kegiatan OJT berikutnya</p>
+                      <DashboardPostTestAgenda programId={program?.id} canAccess={canInputOwnData}/>
+                      <button className="dp-button full" onClick={()=>navigatePage("jadwal")}>Lihat Kalender Kegiatan</button>
+                    </section>
                     <section className="dp-panel"><h2><Icon name="bell"/> Notifikasi & Pengingat</h2><p className="dp-muted">Informasi penting untuk Anda</p>{[["check","Verifikasi Kegiatan",`${weeklyData.achievements.filter(r=>normalize(r.status)==="pending").length} achievement menunggu verifikasi`,"achievement"],["shield","Lisensi & Kompetensi",credentialReminder,"simper"],["chart","Target Mingguan","Pantau pencapaian target minggu ini","monitoring"],["file","Penilaian & Evaluasi","Lihat hasil penilaian Anda","hasil"]].map(([icon,label,detail,target])=><button className="final-notice" key={label} onClick={()=>navigatePage(target)}><Icon name={icon}/><span><strong>{label}</strong><small>{detail}</small></span><Icon name="right"/></button>)}</section>
                   </div>
                 </>
