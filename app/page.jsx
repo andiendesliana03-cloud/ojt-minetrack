@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { supabase } from "../lib/supabase";
 
 // =====================================================
@@ -639,6 +639,7 @@ function Progress({ value }) {
 
 export default function MentorDashboard() {
   const router = useRouter();
+  const schedulePage = usePathname() === "/mentor/jadwal-kegiatan";
   const mounted = useRef(false);
 
   const [theme, setTheme] = useState("light");
@@ -655,7 +656,7 @@ export default function MentorDashboard() {
   const [siteFilter, setSiteFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(schedulePage);
   const [sidebarHint, setSidebarHint] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [maintenanceConfirm, setMaintenanceConfirm] = useState(false);
@@ -1010,7 +1011,7 @@ export default function MentorDashboard() {
           return;
         }
 
-        const data = await fetchAll();
+        const data = schedulePage ? {} : await fetchAll();
 
         if (!active) return;
 
@@ -1126,7 +1127,7 @@ export default function MentorDashboard() {
         return;
       }
 
-      const data = await fetchAll();
+      const data = schedulePage ? {} : await fetchAll();
 
       if (mounted.current) applyData(data);
     } catch (err) {
@@ -1621,11 +1622,11 @@ export default function MentorDashboard() {
               <div className="mt-menu-label">UTAMA</div>
               <button
                 type="button"
-                className="mt-nav active"
-                aria-current="page"
+                className={`mt-nav ${schedulePage ? "" : "active"}`}
+                aria-current={schedulePage ? undefined : "page"}
                 onClick={() => {
                   setSidebarHint("");
-                  scrollToSection("dashboard-utama");
+                  navigate("/");
                 }}
               >
                 <Icon name="home" size={19} />
@@ -1633,11 +1634,9 @@ export default function MentorDashboard() {
               </button>
               <button
                 type="button"
-                className="mt-nav"
-                onClick={() => {
-                  setSidebarHint("");
-                  openCalendar();
-                }}
+                className={`mt-nav ${schedulePage ? "active" : ""}`}
+                aria-current={schedulePage ? "page" : undefined}
+                onClick={() => navigate("/mentor/jadwal-kegiatan")}
               >
                 <Icon name="calendar" size={19} />
                 <span>Jadwal Kegiatan Mingguan</span>
@@ -1688,7 +1687,8 @@ export default function MentorDashboard() {
                 className="mt-nav"
                 onClick={() => {
                   setSidebarHint("");
-                  scrollToSection("daftar-peserta");
+                  if (schedulePage) navigate("/#daftar-peserta");
+                  else scrollToSection("daftar-peserta");
                 }}
               >
                 <Icon name="users" size={19} />
@@ -1809,7 +1809,7 @@ export default function MentorDashboard() {
             </small>
 
             <h1>
-              Dashboard {isAdmin ? "Admin" : "Mentor"} OJT{" "}
+              {schedulePage ? "Jadwal Kegiatan Mingguan OJT" : `Dashboard ${isAdmin ? "Admin" : "Mentor"} OJT`}{" "}
               <span>MineTrack</span>
             </h1>
 
@@ -1856,10 +1856,9 @@ export default function MentorDashboard() {
           <div className="mt-toolbar">
             <div className="mt-toolbar-copy">
               <small>PROGRAM OJT 2026–2027</small>
-              <h2>Monitoring Program OJT</h2>
+              <h2>{schedulePage ? "Kalender Global OJT" : "Monitoring Program OJT"}</h2>
               <p>
-                Jadwal mingguan, target, dan perkembangan
-                seluruh peserta OJT.
+                {schedulePage ? "Jadwal Post-Test dan Praktik berdasarkan minggu program OJT." : "Jadwal mingguan, target, dan perkembangan seluruh peserta OJT."}
               </p>
             </div>
 
@@ -1913,7 +1912,7 @@ export default function MentorDashboard() {
                 </select>
               </label>
 
-              <label className="mt-select-control">
+              {!schedulePage && <label className="mt-select-control">
                 <Icon name="compass" size={17} />
 
                 <select
@@ -1936,7 +1935,7 @@ export default function MentorDashboard() {
                     </option>
                   ))}
                 </select>
-              </label>
+              </label>}
 
               <button
                 type="button"
@@ -1966,7 +1965,7 @@ export default function MentorDashboard() {
               KANAN: TARGET MINGGUAN
           ================================================= */}
 
-          <div className="mt-main-grid">
+          <div className="mt-main-grid" style={schedulePage ? {gridTemplateColumns:"minmax(0,1fr)"} : undefined}>
             {/* JADWAL KEGIATAN */}
 
             <section
@@ -1981,7 +1980,7 @@ export default function MentorDashboard() {
 
                   <div>
                     <h2>
-                      Jadwal Kegiatan Minggu Ini
+                      {schedulePage ? "Jadwal Kegiatan Mingguan" : "Jadwal Kegiatan Minggu Ini"}
                     </h2>
                     <small>
                       {formatPeriod(
@@ -2190,7 +2189,7 @@ export default function MentorDashboard() {
 
             {/* TARGET MINGGUAN */}
 
-            <section
+            {!schedulePage && <section
               className="mt-panel mt-target-panel"
               id="target-mingguan"
             >
@@ -2291,7 +2290,7 @@ export default function MentorDashboard() {
                 yang dihitung. Persentase setiap
                 kategori maksimal 100% per peserta.
               </p>
-            </section>
+            </section>}
           </div>
 
           {/* =================================================
@@ -2299,7 +2298,7 @@ export default function MentorDashboard() {
               DAFTAR PESERTA OJT
           ================================================= */}
 
-          <section
+          {!schedulePage && <section
             className="mt-panel mt-participant-panel"
             id="daftar-peserta"
           >
@@ -2539,7 +2538,7 @@ export default function MentorDashboard() {
               </strong>{" "}
               peserta OJT aktif.
             </div>
-          </section>
+          </section>}
 
           <footer className="mt-footer">
             OJT MineTrack v2.0 · Emergency
