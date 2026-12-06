@@ -1662,6 +1662,7 @@ export default function MentorDashboard() {
                 <Icon name="clipboard" size={19} />
                 <span>Monitoring Penilaian</span>
               </button>
+              <button type="button" className="mt-nav" onClick={() => navigate("/mentor/monitoring-lisensi-kompetensi")}><Icon name="shield" size={19}/><span>Monitoring Lisensi &amp; Kompetensi</span></button>
             </div>
             <div className="mt-sidebar-group">
               <div className="mt-menu-label">VERIFIKASI</div>
