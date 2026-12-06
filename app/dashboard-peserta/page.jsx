@@ -1779,8 +1779,10 @@ function ScoreTable({ records, practice = false }) {
 
 const CREDENTIAL_TYPES = {
   lisensi: ["SIMPER", "KIMPER", "Permit Gudang Handak"],
-  kompetensi: ["KMKOP Ketinggian", "KMKOP Panas", "KMKOP Ruang Terbatas", "KMKOP Dekat Air", "IKPM", "KMKOP Dasar Listrik", "KPP (Peledakan)", "Land Clearing", "Tunnel"]
+  kompetensi: ["KMPD", "KMKOP Driver Sarana / LV", "KMKOP Izin Bekerja di Ketinggian", "KMKOP Izin Bekerja di Dekat Air", "KMKOP KPP Pertama", "KMKOP Dasar K3 Listrik", "KMKOP Land Clearing", "KMKOP Tenaga Teknis CPP / Tunnel", "KMKOP Izin Bekerja Pada Ruang Terbatas", "KMKOP Izin Pengangkatan dan Pengangkutan Material", "KMKOP Izin Bekerja di Dekat Panas"]
 };
+const credentialAliases = {"KMKOP Ketinggian": "KMKOP Izin Bekerja di Ketinggian", "KMKOP Dekat Air": "KMKOP Izin Bekerja di Dekat Air", "KPP (Peledakan)": "KMKOP KPP Pertama", "KMKOP Dasar Listrik": "KMKOP Dasar K3 Listrik", "Land Clearing": "KMKOP Land Clearing", "Tunnel": "KMKOP Tenaga Teknis CPP / Tunnel", "KMKOP Ruang Terbatas": "KMKOP Izin Bekerja Pada Ruang Terbatas", "IKPM": "KMKOP Izin Pengangkatan dan Pengangkutan Material", "KMKOP Panas": "KMKOP Izin Bekerja di Dekat Panas", "KMKOP Izin Pengangkatan & Pengangkutan Material": "KMKOP Izin Pengangkatan dan Pengangkutan Material"};
+const credentialDisplay = value => Object.prototype.hasOwnProperty.call(credentialAliases,value) ? credentialAliases[value] : value;
 const CREDENTIAL_BUCKET = "participant-credentials";
 const CREDENTIAL_SITES = ["BMO 1", "BMO 2", "BMO 3", "GMO NORTH", "HO", "LMO", "PMO", "SMO", "SRN", "TSP"];
 function CredentialForm({kind, program, profile, account, onBack, onDone}) {
@@ -1825,7 +1827,7 @@ function CredentialOverview({program,canInput,onInput,notice,refreshVersion,init
   useEffect(()=>{let alive=true; setLoading(true);setError("");setRows([]); async function load(){try{
     const results=await Promise.all(["participant_licenses","participant_competencies"].map(table=>supabase.from(table).select("*").eq("program_id",program.id).eq("participant_id",program.participant_id).order("created_at",{ascending:false})));
     for(const r of results) if(r.error) throw r.error;
-    if(alive)setRows(results.flatMap((r,i)=>(r.data||[]).map(x=>({...x,kind:i?"kompetensi":"lisensi",type:x.license_type||x.competency_type}))));
+    if(alive)setRows(results.flatMap((r,i)=>(r.data||[]).map(x=>({...x,kind:i?"kompetensi":"lisensi",type:credentialDisplay(x.license_type||x.competency_type)}))));
   }catch(e){if(alive)setError(e?.message||"Data gagal dimuat.");}finally{if(alive)setLoading(false);}} load();return()=>{alive=false;};},[program.id,program.participant_id,refreshVersion]);
   const days=r=>Math.round((parseDate(r.expired_date)-parseDate(todayWITA()))/86400000);
   const validity=r=>days(r)<0?"Expired":days(r)<=30?"Segera expired":"Aktif";
