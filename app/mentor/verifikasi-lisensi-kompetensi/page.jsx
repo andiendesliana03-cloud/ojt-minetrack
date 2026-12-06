@@ -27,6 +27,10 @@ async function fetchRows(kind, simulation=false){
 }
 function Icon({ name, size = 20 }) {
   const paths = {
+    user: <><circle cx="12" cy="8" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2"/></>,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></>,
+    moon: <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>,
+    tools: <path d="m14 6 4-4 4 4-4 4-4-1-9 12-3-3 12-9z"/>,
     home: <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />,
     users: <><circle cx="9" cy="8" r="3" /><path d="M2 20v-2a7 7 0 0 1 14 0v2M17 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 4 6" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></>,
@@ -61,10 +65,49 @@ export default function VerifikasiCredentials(){
  const [account,setAccount]=useState(null),[items,setItems]=useState([]),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[loggingOut,setLoggingOut]=useState(false),[menuOpen,setMenuOpen]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[kind,setKind]=useState("Lisensi"),[status,setStatus]=useState("pending"),[site,setSite]=useState("all"),[expiry,setExpiry]=useState("all"),[search,setSearch]=useState(""),[active,setActive]=useState(null),[checked,setChecked]=useState(false),[reason,setReason]=useState(""),[processing,setProcessing]=useState(false),[preview,setPreview]=useState(null),[previewLoading,setPreviewLoading]=useState(false),[previewError,setPreviewError]=useState("");
  const [simulation,setSimulation]=useState(false);
  const isAdmin=account?.role==="admin",accountName=account?.full_name||"Pengguna",accountRole=isAdmin?"Administrator":"Mentor OJT";
+  const [theme, setTheme] = useState("dark");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [maintenanceConfirm, setMaintenanceConfirm] = useState(false);
+  const [maintenance, setMaintenance] = useState(null);
+  const [maintenanceSaving, setMaintenanceSaving] = useState(false);
+  const navigate = path => { setMenuOpen(false); router.push(path); };
+  useEffect(() => {
+    const sync = () => setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
+    sync(); const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+    return () => observer.disconnect();
+  }, []);
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme",next);
+    document.documentElement.style.colorScheme=next;
+    try { localStorage.setItem("ojt-minetrack-theme",next); } catch {}
+    setTheme(next);
+  }
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active=true;
+    async function read() { const {data,error}=await supabase.from("app_settings").select("maintenance_mode").eq("id",1).maybeSingle(); if(active) setMaintenance(!error && typeof data?.maintenance_mode === "boolean" ? data.maintenance_mode : null); }
+    read(); const timer=setInterval(read,60000); return ()=>{active=false;clearInterval(timer);};
+  },[isAdmin]);
+  useEffect(()=>{const close=e=>{if(e.key==="Escape"){setProfileOpen(false);setMaintenanceConfirm(false);}};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[]);
+  async function toggleMaintenance() {
+    if(!isAdmin || maintenanceSaving || typeof maintenance!=="boolean") return;
+    const next=!maintenance; setMaintenanceSaving(true);setMaintenanceConfirm(false);setError("");
+    try {
+      const {data: auth,error: authError}=await supabase.auth.getUser();
+      if(authError || !account?.id || auth?.user?.id!==account.id) throw new Error("Sesi berubah. Login kembali.");
+      const {data: currentProfile,error: roleError}=await supabase.from("profiles").select("role").eq("id",account.id).maybeSingle();
+      if(roleError || currentProfile?.role!=="admin") throw new Error("Akses admin tidak valid.");
+      const {data,error}=await supabase.from("app_settings").update({maintenance_mode:next}).eq("id",1).eq("maintenance_mode",maintenance).select("maintenance_mode").maybeSingle();
+      if(error) throw error; if(data?.maintenance_mode!==next) throw new Error("Status berubah atau izin ditolak. Refresh halaman."); setMaintenance(next);
+    } catch(err){setError(err.message);setMaintenance(null);} finally {setMaintenanceSaving(false);}
+  }
+
  const load=useCallback(async(silent=false)=>{setError("");setItems([]);if(silent)setRefreshing(true);else setLoading(true);try{
  const {data:a,error:e}=await supabase.auth.getUser();if(e||!a?.user){setAccount(null);router.replace("/login");return;}
  const {data:p,error:pe}=await supabase.from("profiles").select("id,full_name,role").eq("id",a.user.id).single();if(pe)throw pe;
- if(!["admin","mentor"].includes(p.role)){setAccount(null);throw new Error("Akses khusus Admin dan Mentor.");}setAccount(p);if(p.role!=="admin"&&simulation){setSimulation(false);return;}
+ if(!["admin","mentor"].includes(p.role)){setAccount(null);throw new Error("Akses khusus Admin dan Mentor.");}setAccount({...p,email:a.user.email});if(p.role!=="admin"&&simulation){setSimulation(false);return;}
  const lists=await Promise.all(Object.keys(TABLES).map(k=>fetchRows(k,simulation&&p.role==="admin")));setItems(lists.flat().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))));
  }catch(e){setError(e.message||"Gagal memuat data");}finally{setLoading(false);setRefreshing(false);}},[router,simulation]);
  useEffect(()=>{load();},[load]);
@@ -74,67 +117,163 @@ export default function VerifikasiCredentials(){
  async function openReview(r){const seq=++previewSeq.current;setActive(r);setChecked(false);setReason("");setPreview(null);setPreviewError("");setPreviewLoading(!!r.document_path);if(!r.document_path)return;try{const {data,error:e}=await supabase.storage.from("participant-credentials").createSignedUrl(r.document_path,300);if(e)throw e;if(seq===previewSeq.current)setPreview(data.signedUrl);}catch(e){if(seq===previewSeq.current)setPreviewError(e.message);}finally{if(seq===previewSeq.current)setPreviewLoading(false);}}
  function close(){if(busy.current)return;++previewSeq.current;setActive(null);setPreview(null);setPreviewLoading(false);}
  async function review(next){if(busy.current||!active||(active.participant_id===SIM&&(!isAdmin||!simulation))||!checked||active.verification_status!=="pending"||!account)return;if(next==="rejected"&&!reason.trim()){setError("Alasan penolakan wajib diisi.");return;}if(next==="approved"&&active.document_path&&!preview){setError("Dokumentasi belum dapat diperiksa.");return;}busy.current=true;setProcessing(true);setError("");setMessage("");try{const {data:a,error:e}=await supabase.auth.getUser();if(e||a?.user?.id!==account.id)throw new Error("Sesi berubah. Login kembali.");const {data,error:ue}=await supabase.from(TABLES[active.kind]).update({verification_status:next,rejection_reason:next==="rejected"?reason.trim():null}).eq("id",active.id).eq("program_id",active.program_id).eq("verification_status","pending").select("*");if(ue)throw ue;if(data?.length!==1)throw new Error("Data tidak berubah. Refresh dan periksa hak akses.");setItems(old=>old.map(r=>r.id===active.id&&r.kind===active.kind?{...r,...data[0]}:r));setMessage("Pengajuan berhasil "+label(next).toLowerCase());setActive(null);setPreview(null);}catch(e){setError(e.message);}finally{busy.current=false;setProcessing(false);}}
- return <main className="vk-root"><style>{css}</style>{menuOpen&&<button className="vk-overlay-side" onClick={()=>setMenuOpen(false)} aria-label="Tutup sidebar"/>}<div className="vk-layout">
-        <aside className={`mt-sidebar ${menuOpen ? "open" : ""}`}>
+ return <main className="vk-root"><style>{css}</style>      {profileOpen && <div className="vk-dialog-backdrop" onClick={()=>setProfileOpen(false)}><section className="vk-dialog" role="dialog" aria-modal="true" aria-label="Profil Akun" onClick={e=>e.stopPropagation()}><h2>Profil Akun</h2><p>{accountName}</p><p>{account?.email || "—"}</p><p>{accountRole}</p><button autoFocus onClick={()=>setProfileOpen(false)}>Tutup</button></section></div>}
+      {isAdmin && maintenanceConfirm && <div className="vk-dialog-backdrop" onClick={()=>setMaintenanceConfirm(false)}><section className="vk-dialog" role="dialog" aria-modal="true" aria-label="Konfirmasi Maintenance" onClick={e=>e.stopPropagation()}><h2>{maintenance ? "Nonaktifkan" : "Aktifkan"} Maintenance?</h2><p>Perubahan berlaku untuk sistem OJT sesuai kebijakan akses.</p><button autoFocus onClick={()=>setMaintenanceConfirm(false)}>Batal</button> <button onClick={toggleMaintenance}>Konfirmasi</button></section></div>}{menuOpen&&<button className="vk-overlay-side" onClick={()=>setMenuOpen(false)} aria-label="Tutup sidebar"/>}<div className="vk-layout">
+        <aside className={`vkerg-sidebar ${menuOpen ? "open" : ""}`}>
           <div>
-            <div className="mt-brand">
-              <div className="mt-brand-title">OJT <span>MineTrack</span><small> v2.0</small></div>
+            <div className="vkerg-brand">
+              <div className="vkerg-brand-title">OJT <span>MineTrack</span><small> v2.0</small></div>
               <p>Emergency Response Group<br />PT Berau Coal</p>
             </div>
-
-            <nav className="mt-sidebar-nav" aria-label="Navigasi Mentor dan Admin">
-              <div className="mt-sidebar-group">
-                <div className="mt-menu-label">MENU UTAMA</div>
-                <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/"); }}>
-                  <Icon name="home" size={19} /><span>Dashboard {isAdmin ? "Admin" : "Mentor"}</span>
-                </button>
-                <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/mentor/monitoring-peserta"); }}>
-                  <Icon name="chart" size={19} /><span>Monitoring Kegiatan</span>
-                </button>
-                <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/mentor/monitoring-penilaian"); }}>
-                  <Icon name="file" size={19} /><span>Monitoring Penilaian</span>
-                </button>
-                <button type="button" className="mt-nav" onClick={() => router.push("/mentor/verifikasi-kegiatan")}>
-                  <Icon name="shield" size={19} /><span>Verifikasi Kegiatan</span>
-                </button>
-                <button type="button" className="mt-nav active" aria-current="page" onClick={() => setMenuOpen(false)}><Icon name="shield" size={19}/><span>Verifikasi Lisensi & Kompetensi</span></button>
-                <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/#jadwal-kegiatan"); }}>
-                  <Icon name="calendar" size={19} /><span>Jadwal Kegiatan Mingguan</span>
-                </button>
-              </div>
-
-              <div className="mt-sidebar-group">
-                <div className="mt-menu-label">MANAJEMEN PESERTA</div>
-                <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/#daftar-peserta"); }}>
-                  <Icon name="users" size={19} /><span>Peserta OJT</span>
-                </button>
-                <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/mentor/daftar-peserta"); }}>
-                  <Icon name="file" size={19} /><span>Pendaftaran Peserta</span>
-                </button>
-                <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/mentor/persetujuan-peserta"); }}>
-                  <Icon name="check" size={19} /><span>Persetujuan Peserta</span>
-                </button>
-                {isAdmin && (
-                  <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); router.push("/admin/persetujuan-mentor"); }}>
-                    <Icon name="check" size={19} /><span>Persetujuan Mentor</span>
-                  </button>
-                )}
-              </div>
-            </nav>
-          </div>
-
-          <div className="mt-sidebar-bottom">
-            <div className="mt-sidebar-user">
-              <div className="mt-avatar">{initials(accountName)}</div>
-              <div><strong>{accountName}</strong><small>{accountRole} · Profil Akun</small></div>
+          <nav className="vkerg-nav" aria-label="Navigasi Mentor dan Admin">
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">UTAMA</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => {
+                  navigate("/");
+                }}
+              >
+                <Icon name="home" size={19} />
+                <span>Dashboard {isAdmin ? "Admin" : "Mentor"}</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => {
+                  navigate("/#jadwal-kegiatan");
+                }}
+              >
+                <Icon name="calendar" size={19} />
+                <span>Jadwal Kegiatan Mingguan</span>
+              </button>
             </div>
-            <button type="button" className="mt-nav" onClick={() => load(true)} disabled={refreshing || loading}>
-              <Icon name="refresh" size={19} /><span>{refreshing ? "Memperbarui..." : "Refresh Data"}</span>
-            </button>
-            <button type="button" className="mt-nav" onClick={logout} disabled={loggingOut}>
-              <Icon name="logout" size={19} /><span>{loggingOut ? "Sedang Keluar..." : "Keluar Akun"}</span>
-            </button>
-          </div>
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">MONITORING OJT</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/monitoring-peserta")}
+              >
+                <Icon name="chart" size={19} />
+                <span>Monitoring Kegiatan</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/monitoring-penilaian")}
+              >
+                <Icon name="file" size={19} />
+                <span>Monitoring Penilaian</span>
+              </button>
+            </div>
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">VERIFIKASI</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/verifikasi-kegiatan")}
+              >
+                <Icon name="shield" size={19} />
+                <span>Verifikasi Kegiatan</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item active" aria-current="page"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="shield" size={19} />
+                <span>Verifikasi Lisensi &amp; Kompetensi</span>
+              </button>
+            </div>
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">MANAJEMEN PESERTA</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => {
+                  navigate("/#daftar-peserta");
+                }}
+              >
+                <Icon name="users" size={19} />
+                <span>Peserta OJT</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/daftar-peserta")}
+              >
+                <Icon name="file" size={19} />
+                <span>Pendaftaran Peserta</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/persetujuan-peserta")}
+              >
+                <Icon name="check" size={19} />
+                <span>Persetujuan Peserta</span>
+              </button>
+              {isAdmin && (
+<button
+                  type="button"
+                  className="vkerg-nav-item"
+                  onClick={() => navigate("/admin/persetujuan-mentor")}
+                >
+                  <Icon name="check" size={19} />
+                  <span>Persetujuan Mentor</span>
+                </button>
+              )}
+            </div>
+          </nav>
+        </div>
+
+        <div className="vkerg-sidebar-bottom">
+          <div className="vkerg-nav-label">PENGATURAN AKUN</div>
+          <button type="button" className="vkerg-user" disabled={!account} onClick={() => { setMenuOpen(false); setProfileOpen(true); }}>
+            <Icon name="user" size={19} />
+            <div><strong>Profil Akun</strong><small>{accountName} · {accountRole}</small></div>
+          </button>
+          <button type="button" className="vkerg-nav-item" onClick={toggleTheme}>
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={19} />
+            <span>{theme === "dark" ? "Mode Terang" : "Mode Gelap"}</span>
+          </button>
+          {isAdmin && <button type="button" className="vkerg-nav-item" onClick={() => { setMenuOpen(false); setMaintenanceConfirm(true); }}
+            disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
+            aria-pressed={maintenance === true}>
+            <Icon name="tools" size={19} />
+            <span>{maintenanceSaving ? "Menyimpan..." : maintenance === true ? "Maintenance: ON" : maintenance === false ? "Maintenance: OFF" : "Maintenance: —"}</span>
+          </button>}
+          <button
+            type="button"
+            className="vkerg-nav-item"
+            onClick={() => { setMenuOpen(false); load(true); }}
+            disabled={refreshing || loading || processing}
+          >
+            <Icon name="refresh" size={19} />
+            <span>
+              {refreshing
+                ? "Memperbarui..."
+                : "Refresh Data"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="vkerg-nav-item"
+            onClick={logout}
+            disabled={loggingOut}
+          >
+            <Icon name="logout" size={19} />
+            <span>
+              {loggingOut
+                ? "Sedang Keluar..."
+                : "Keluar Akun"}
+            </span>
+          </button>
+        </div>
+        <div className="vkerg-erg-footer"><strong>ERG</strong><span>Emergency Response Group<br />PT Berau Coal</span></div>
         </aside>
 
 <section className="vk-main"><div className="vk-mobile-head"><strong>OJT MineTrack</strong><button onClick={()=>setMenuOpen(true)} aria-label="Buka sidebar"><Icon name="menu"/></button></div><header className="vk-page-head"><div><div className="vk-eyebrow">EMERGENCY RESPONSE GROUP · PT BERAU COAL</div><h1>Verifikasi Lisensi & Kompetensi</h1><p>Persetujuan pengajuan dan monitoring masa berlaku.</p></div><button className="vk-dashboard-btn" onClick={()=>router.push("/")}>Dashboard Utama</button></header>
@@ -303,4 +442,19 @@ html[data-theme="dark"] .vk-root .mt-sidebar{background:linear-gradient(170deg,#
   .vk-page-head{padding:16px}.vk-head-actions{margin-left:0;justify-items:start}.vk-summary-grid{grid-template-columns:1fr}.vk-filters{grid-template-columns:1fr 1fr}.vk-search{grid-column:span 2}
 }
 @media(max-width:520px){.vk-category-grid{grid-template-columns:1fr 1fr;gap:7px}.vk-category-card{padding:10px;gap:4px 8px}.vk-category-icon{width:34px;height:34px}.vk-category-name{font-size:11px}.vk-category-card>strong{font-size:21px}.vk-category-counts{font-size:9px}.vk-record{align-items:stretch;flex-direction:column}.vk-record-actions button{width:100%}.vk-modal-actions>*{flex:1}.vk-footer{display:grid}}
+
+.vkerg-sidebar{position:fixed;top:0;bottom:0;left:0;z-index:50;width:255px;padding:20px 14px 15px;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto;color:#fff;background:linear-gradient(170deg,#063c32 0%,#042e29 55%,#03231f 100%);box-shadow:5px 0 22px rgba(0,0,0,.1)}
+html[data-theme="dark"] .vkerg-sidebar{background:linear-gradient(170deg,#0b2a26,#071d1b 60%,#061514)}
+.vkerg-brand{padding:12px 10px 22px;margin-bottom:9px;border-bottom:1px solid #ffffff25}.vkerg-brand-title{color:#fff;font-size:23px;font-weight:900;letter-spacing:-.7px;white-space:nowrap}.vkerg-brand-title span{color:#48dfa7}.vkerg-brand-title small{color:#b8dbce;font-size:10px;letter-spacing:0}.vkerg-brand p{margin:9px 0 0;color:#c0ddd0;font-size:11px;line-height:1.7}
+.vkerg-nav{display:grid;gap:5px}.vkerg-nav-group{padding:8px 0 17px;margin-bottom:12px;border-bottom:1px solid #ffffff25}.vkerg-nav-label{padding:7px 9px 11px;color:#8acbb3;font-size:10px;font-weight:900;letter-spacing:1.2px}.vkerg-nav-item{width:100%;min-height:43px;display:flex;align-items:center;gap:11px;padding:10px;border:0;border-radius:9px;background:transparent;color:#d6e8e0;text-align:left;font-size:12px;font-weight:700}.vkerg-nav-item:hover,.vkerg-nav-item.active{background:#0b9868;color:#fff}.vkerg-nav-item.active{box-shadow:inset 0 0 0 1px #39c891}.vkerg-sidebar-bottom{display:grid;gap:6px}.vkerg-user{display:flex;align-items:center;gap:10px;margin:0 0 7px;padding:12px;border:1px solid #ffffff22;border-radius:11px;background:#ffffff0c}.vkerg-user>span,.vkerg-account>span{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:50%;background:#d7f4e5;color:#07583e;font-weight:900}.vkerg-user strong,.vkerg-user small,.vkerg-account strong,.vkerg-account small{display:block}.vkerg-user strong,.vkerg-account strong{font-size:12px;color:#fff}.vkerg-user small,.vkerg-account small{font-size:10px;color:#c0d9ce}
+
+.vk-root .vkerg-sidebar,html[data-theme="dark"] .vk-root .vkerg-sidebar{background-color:#092d28;background-image:linear-gradient(180deg,#092d28 0%,#092d28 48%,rgba(9,45,40,.94) 65%,rgba(4,35,30,.48) 100%),url("/background-erg.png.PNG");background-position:center,bottom center;background-size:cover,auto 46%;background-repeat:no-repeat;justify-content:flex-start;scrollbar-width:thin}
+.vk-root .vkerg-nav-group{padding:8px 0 10px;margin-bottom:0}.vk-root .vkerg-nav-label{color:#e5c46c;font-size:10px;letter-spacing:1.2px}.vk-root .vkerg-nav-item{min-height:40px;padding:8px 10px;font-size:12px;line-height:1.4;gap:10px}.vk-root .vkerg-nav-item svg{flex-shrink:0}.vk-root .vkerg-nav-item.active{background:linear-gradient(100deg,#008954,#00a76a)}.vk-root .vkerg-sidebar-bottom{margin-top:8px;padding-top:8px}.vk-root .vkerg-user{width:100%;text-align:left;color:#e5f6ed;background:transparent;border:0;padding:8px 10px;margin-bottom:3px}.vkerg-user:hover{background:#ffffff16}.vkerg-user svg{flex-shrink:0}.vkerg-erg-footer{margin-top:auto;padding:42px 8px 12px;display:flex;align-items:center;gap:10px;color:white}.vkerg-erg-footer strong{font-size:29px;font-style:italic;color:#f4cc57}.vkerg-erg-footer span{font-size:10px;line-height:1.5;border-left:1px solid #ffffff55;padding-left:10px}
+.vk-dialog-backdrop{position:fixed;inset:0;z-index:1000;background:#0009;display:grid;place-items:center;padding:20px}.vk-dialog{width:min(420px,100%);padding:20px;border:1px solid var(--vk-border);border-radius:14px;background:var(--vk-panel);color:var(--vk-text);display:grid;gap:10px;max-height:90vh;overflow:auto}.vk-dialog h2,.vk-dialog p{margin:0}.vk-dialog button{padding:10px;border:1px solid var(--vk-border);border-radius:8px;background:var(--vk-surface);color:var(--vk-text)}
+
+@media(max-width:760px){.vkerg-sidebar{width:275px;transform:translateX(-105%);transition:transform .2s ease;z-index:55}.vkerg-sidebar.open{transform:translateX(0)}}
+
+.vk-account{border:0;background:transparent;text-align:left;color:inherit;padding:0}
+
+@media (min-width:761px) and (max-width:900px){.vkerg-sidebar{width:235px}}
 `;
