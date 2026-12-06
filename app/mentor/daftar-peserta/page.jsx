@@ -20,7 +20,7 @@ import { supabase } from "../../../lib/supabase";
 // menyetujui, atau menolak pengajuan.
 //
 // Tema mengikuti html[data-theme] dari app/layout.jsx.
-// Tidak ada tombol tema tambahan pada halaman ini.
+// Sidebar mengikuti tema global; tombol tema menyelaraskan atribut html.
 // ======================================================
 
 const BACKGROUND_IMAGE = "/background-erg.png.PNG";
@@ -110,6 +110,10 @@ function statusLabel(status) {
 
 function Icon({ name, size = 18 }) {
   const paths = {
+    chart: <path d="M3 21h18M6 17v-5M12 17V7M18 17V3" />,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></>,
+    moon: <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>,
+    logout: <path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>,
     home: (
       <>
         <path d="m3 10 9-7 9 7" />
@@ -304,6 +308,13 @@ export default function DaftarPesertaPage() {
   const [selected, setSelected] = useState(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [error, setError] = useState("");
+  const [theme,setTheme]=useState("dark");
+  const [profileOpen,setProfileOpen]=useState(false);
+  const [loggingOut,setLoggingOut]=useState(false);
+  useEffect(()=>{const sync=()=>setTheme(document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light");sync();const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});return ()=>observer.disconnect();},[]);
+  function toggleTheme(){const next=theme==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",next);document.documentElement.style.colorScheme=next;try{localStorage.setItem("ojt-minetrack-theme",next);}catch{}setTheme(next);}
+  async function logout(){if(loggingOut)return;setLoggingOut(true);try{const {error}=await supabase.auth.signOut();if(error)throw error;router.replace("/login");}catch(e){setError(e.message);setMobileMenu(false);setLoggingOut(false);}}
+
 
   // ====================================================
   // AUTHENTICATION — MENTOR ONLY
@@ -391,7 +402,7 @@ export default function DaftarPesertaPage() {
     }
 
     return {
-      profile,
+      profile: {...profile, email: user.email},
       registrations: result.registrations,
     };
   }, []);
@@ -591,84 +602,151 @@ export default function DaftarPesertaPage() {
     <div className="mon-app">
       <style>{css}</style>
 
-      {/* TOP NAVIGATION */}
-
-      <header className="mon-topbar">
-        <button
-          type="button"
-          className="mon-brand"
-          onClick={() => navigate("/")}
-        >
-          <span className="mon-brand-icon">
-            <Icon name="shield" size={22} />
-          </span>
-
-          <span className="mon-brand-copy">
-            <strong>
-              OJT <em>MineTrack</em>
-              <small>v2.0</small>
-            </strong>
-
-            <span>
-              ON THE JOB TRAINING MANAGEMENT SYSTEM
-            </span>
-          </span>
-        </button>
-
-        <nav
-          className={`mon-nav ${
-            mobileMenu ? "open" : ""
-          }`}
-          aria-label="Navigasi Mentor"
-        >
-          {NAV.map((item) => (
-            <button
-              key={item.url}
-              type="button"
-              className={
-                item.url === "/mentor/daftar-peserta"
-                  ? "active"
-                  : ""
-              }
-              onClick={() => navigate(item.url)}
-            >
-              <Icon name={item.icon} size={17} />
-              {item.label}
-            </button>
-          ))}
-        </nav>
-
-        <div className="mon-account">
-          <div className="mon-account-avatar">
-            {initials(mentor.full_name)}
-          </div>
-
-          <div className="mon-account-info">
-            <strong>
-              {mentor.full_name || "Mentor OJT"}
-            </strong>
-            <small>Mentor OJT</small>
-          </div>
+      {mobileMenu && <button className="reg-overlay" aria-label="Tutup sidebar" onClick={()=>setMobileMenu(false)} />}
+        <aside className={`vkerg-sidebar ${mobileMenu ? "open" : ""}`}>
+          <div>
+            <div className="vkerg-brand">
+              <div className="vkerg-brand-title">OJT <span>MineTrack</span><small> v2.0</small></div>
+              <p>Emergency Response Group<br />PT Berau Coal</p>
+            </div>
+          <nav className="vkerg-nav" aria-label="Navigasi Mentor dan Admin">
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">UTAMA</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => {
+                  navigate("/");
+                }}
+              >
+                <Icon name="home" size={19} />
+                <span>Dashboard Mentor</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => {
+                  navigate("/#jadwal-kegiatan");
+                }}
+              >
+                <Icon name="calendar" size={19} />
+                <span>Jadwal Kegiatan Mingguan</span>
+              </button>
+            </div>
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">MONITORING OJT</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/monitoring-peserta")}
+              >
+                <Icon name="chart" size={19} />
+                <span>Monitoring Kegiatan</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/monitoring-penilaian")}
+              >
+                <Icon name="file" size={19} />
+                <span>Monitoring Penilaian</span>
+              </button>
+            </div>
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">VERIFIKASI</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/verifikasi-kegiatan")}
+              >
+                <Icon name="shield" size={19} />
+                <span>Verifikasi Kegiatan</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/verifikasi-lisensi-kompetensi")}
+              >
+                <Icon name="shield" size={19} />
+                <span>Verifikasi Lisensi &amp; Kompetensi</span>
+              </button>
+            </div>
+            <div className="vkerg-nav-group">
+              <div className="vkerg-nav-label">MANAJEMEN PESERTA</div>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => {
+                  navigate("/#daftar-peserta");
+                }}
+              >
+                <Icon name="users" size={19} />
+                <span>Peserta OJT</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item active" aria-current="page"
+                onClick={() => setMobileMenu(false)}
+              >
+                <Icon name="file" size={19} />
+                <span>Pendaftaran Peserta</span>
+              </button>
+              <button
+                type="button"
+                className="vkerg-nav-item"
+                onClick={() => navigate("/mentor/persetujuan-peserta")}
+              >
+                <Icon name="check" size={19} />
+                <span>Persetujuan Peserta</span>
+              </button>
+              
+            </div>
+          </nav>
         </div>
 
-        <button
-          type="button"
-          className="mon-mobile-toggle"
-          aria-label={
-            mobileMenu ? "Tutup menu" : "Buka menu"
-          }
-          aria-expanded={mobileMenu}
-          onClick={() =>
-            setMobileMenu((value) => !value)
-          }
-        >
-          <Icon
-            name={mobileMenu ? "x" : "menu"}
-            size={22}
-          />
-        </button>
-      </header>
+        <div className="vkerg-sidebar-bottom">
+          <div className="vkerg-nav-label">PENGATURAN AKUN</div>
+          <button type="button" className="vkerg-user" disabled={!mentor} onClick={() => { setMobileMenu(false); setProfileOpen(true); }}>
+            <Icon name="user" size={19} />
+            <div><strong>Profil Akun</strong><small>{mentor.full_name} · Mentor OJT</small></div>
+          </button>
+          <button type="button" className="vkerg-nav-item" onClick={toggleTheme}>
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={19} />
+            <span>{theme === "dark" ? "Mode Terang" : "Mode Gelap"}</span>
+          </button>
+          
+          <button
+            type="button"
+            className="vkerg-nav-item"
+            onClick={() => { setMobileMenu(false); refreshData(); }}
+            disabled={refreshing || loading}
+          >
+            <Icon name="refresh" size={19} />
+            <span>
+              {refreshing
+                ? "Memperbarui..."
+                : "Refresh Data"}
+            </span>
+          </button>
 
+          <button
+            type="button"
+            className="vkerg-nav-item"
+            onClick={logout}
+            disabled={loggingOut}
+          >
+            <Icon name="logout" size={19} />
+            <span>
+              {loggingOut
+                ? "Sedang Keluar..."
+                : "Keluar Akun"}
+            </span>
+          </button>
+        </div>
+        <div className="vkerg-erg-footer"><strong>ERG</strong><span>Emergency Response Group<br />PT Berau Coal</span></div>
+        </aside>
+      <header className="reg-mobile"><strong>OJT MineTrack</strong><button type="button" aria-label="Buka sidebar" aria-expanded={mobileMenu} onClick={()=>setMobileMenu(v=>!v)}><Icon name="menu" /></button></header>
+      {profileOpen && <div className="mon-modal-overlay" onClick={()=>setProfileOpen(false)}><section className="mon-modal" role="dialog" aria-modal="true" aria-label="Profil Akun" onClick={e=>e.stopPropagation()}><div className="mon-modal-body"><h2>Profil Akun</h2><DetailField label="Nama" value={mentor.full_name}/><DetailField label="Email" value={mentor.email}/><DetailField label="Role" value="Mentor OJT"/><button className="mon-detail-button" onClick={()=>setProfileOpen(false)}>Tutup</button></div></section></div>}
       <main className="mon-container">
         {/* HERO */}
 
@@ -678,9 +756,9 @@ export default function DaftarPesertaPage() {
             backgroundImage: `
               linear-gradient(
                 100deg,
-                rgba(4,22,43,.97) 0%,
-                rgba(5,34,57,.87) 45%,
-                rgba(5,35,54,.48) 100%
+                rgba(4,35,30,.97) 0%,
+                rgba(9,45,40,.87) 45%,
+                rgba(5,50,39,.48) 100%
               ),
               url("${BACKGROUND_IMAGE}")
             `,
@@ -3152,4 +3230,23 @@ const css = `
     -webkit-print-color-adjust: exact;
   }
 }
+
+.vkerg-sidebar{position:fixed;top:0;bottom:0;left:0;z-index:50;width:255px;padding:20px 14px 15px;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto;color:#fff;background:linear-gradient(170deg,#063c32 0%,#042e29 55%,#03231f 100%);box-shadow:5px 0 22px rgba(0,0,0,.1)}
+html[data-theme="dark"] .vkerg-sidebar{background:linear-gradient(170deg,#0b2a26,#071d1b 60%,#061514)}
+.vkerg-brand{padding:12px 10px 22px;margin-bottom:9px;border-bottom:1px solid #ffffff25}.vkerg-brand-title{color:#fff;font-size:23px;font-weight:900;letter-spacing:-.7px;white-space:nowrap}.vkerg-brand-title span{color:#48dfa7}.vkerg-brand-title small{color:#b8dbce;font-size:10px;letter-spacing:0}.vkerg-brand p{margin:9px 0 0;color:#c0ddd0;font-size:11px;line-height:1.7}
+.vkerg-nav{display:grid;gap:5px}.vkerg-nav-group{padding:8px 0 17px;margin-bottom:12px;border-bottom:1px solid #ffffff25}.vkerg-nav-label{padding:7px 9px 11px;color:#8acbb3;font-size:10px;font-weight:900;letter-spacing:1.2px}.vkerg-nav-item{width:100%;min-height:43px;display:flex;align-items:center;gap:11px;padding:10px;border:0;border-radius:9px;background:transparent;color:#d6e8e0;text-align:left;font-size:12px;font-weight:700}.vkerg-nav-item:hover,.vkerg-nav-item.active{background:#0b9868;color:#fff}.vkerg-nav-item.active{box-shadow:inset 0 0 0 1px #39c891}.vkerg-sidebar-bottom{display:grid;gap:6px}.vkerg-user{display:flex;align-items:center;gap:10px;margin:0 0 7px;padding:12px;border:1px solid #ffffff22;border-radius:11px;background:#ffffff0c}.vkerg-user>span,.vkerg-account>span{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:50%;background:#d7f4e5;color:#07583e;font-weight:900}.vkerg-user strong,.vkerg-user small,.vkerg-account strong,.vkerg-account small{display:block}.vkerg-user strong,.vkerg-account strong{font-size:12px;color:#fff}.vkerg-user small,.vkerg-account small{font-size:10px;color:#c0d9ce}
+
+.mon-app .vkerg-sidebar,html[data-theme="dark"] .mon-app .vkerg-sidebar{background-color:#092d28;background-image:linear-gradient(180deg,#092d28 0%,#092d28 48%,rgba(9,45,40,.94) 65%,rgba(4,35,30,.48) 100%),url("/background-erg.png.PNG");background-position:center,bottom center;background-size:cover,auto 46%;background-repeat:no-repeat;justify-content:flex-start;scrollbar-width:thin}
+.mon-app .vkerg-nav-group{padding:8px 0 10px;margin-bottom:0}.mon-app .vkerg-nav-label{color:#e5c46c;font-size:10px;letter-spacing:1.2px}.mon-app .vkerg-nav-item{min-height:40px;padding:8px 10px;font-size:12px;line-height:1.4;gap:10px}.mon-app .vkerg-nav-item svg{flex-shrink:0}.mon-app .vkerg-nav-item.active{background:linear-gradient(100deg,#008954,#00a76a)}.mon-app .vkerg-sidebar-bottom{margin-top:8px;padding-top:8px}.mon-app .vkerg-user{width:100%;text-align:left;color:#e5f6ed;background:transparent;border:0;padding:8px 10px;margin-bottom:3px}.vkerg-user:hover{background:#ffffff16}.vkerg-user svg{flex-shrink:0}.vkerg-erg-footer{margin-top:auto;padding:42px 8px 12px;display:flex;align-items:center;gap:10px;color:white}.vkerg-erg-footer strong{font-size:29px;font-style:italic;color:#f4cc57}.vkerg-erg-footer span{font-size:10px;line-height:1.5;border-left:1px solid #ffffff55;padding-left:10px}
+.mon-app{padding-left:255px;--mon-heading:#174b3b;--mon-text:#183b32;--mon-bg:#f1f6f3;--mon-border:#d5e4dc}
+:root[data-theme="dark"] .mon-app{--mon-heading:#f0faf6;--mon-text:#edf8f4;--mon-bg:#0d171b;--mon-border:#30484b}
+.mon-app .mon-container{width:100%;min-width:0}.mon-app .mon-section-icon{background:linear-gradient(135deg,#07583e,#009e60)}
+.mon-app .mon-hero-summary{background:#092d28c7}.mon-app .mon-hero-tags span{background:#092d28a8}
+.reg-mobile,.reg-overlay{display:none}
+@media(max-width:1500px){.mon-app .mon-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-app .mon-bottom-grid{grid-template-columns:1fr}.mon-app .mon-filterbar{flex-wrap:wrap}}
+@media(min-width:761px) and (max-width:900px){.mon-app{padding-left:235px}.mon-app .vkerg-sidebar{width:235px}}
+@media(max-width:760px){.mon-app{padding-left:0}.mon-app .vkerg-sidebar{width:275px;max-width:85vw;transform:translateX(-105%);transition:transform .2s ease;z-index:55}.mon-app .vkerg-sidebar.open{transform:translateX(0)}.reg-overlay{display:block;position:fixed;inset:0;z-index:54;border:0;background:#001b18aa;width:100%;height:100%}.reg-mobile{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#092d28;color:white;font-size:18px}.reg-mobile button{background:transparent;color:white;border:1px solid #ffffff55;border-radius:8px;padding:8px}}
+@media(max-width:520px){.mon-app .mon-stat-grid{grid-template-columns:1fr}}
+@media print{.mon-app{padding-left:0}.mon-app .vkerg-sidebar,.reg-mobile,.reg-overlay{display:none!important}}
+
 `;
