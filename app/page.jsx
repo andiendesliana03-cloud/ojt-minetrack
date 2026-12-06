@@ -1597,7 +1597,7 @@ export default function MentorDashboard() {
 
           <nav className="mt-sidebar-nav" aria-label="Navigasi Mentor dan Admin">
             <div className="mt-sidebar-group">
-              <div className="mt-menu-label">MENU UTAMA</div>
+              <div className="mt-menu-label">UTAMA</div>
               <button
                 type="button"
                 className="mt-nav active"
@@ -1610,6 +1610,20 @@ export default function MentorDashboard() {
                 <Icon name="home" size={19} />
                 <span>Dashboard {isAdmin ? "Admin" : "Mentor"}</span>
               </button>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => {
+                  setSidebarHint("");
+                  openCalendar();
+                }}
+              >
+                <Icon name="calendar" size={19} />
+                <span>Jadwal Kegiatan Mingguan</span>
+              </button>
+            </div>
+            <div className="mt-sidebar-group">
+              <div className="mt-menu-label">MONITORING OJT</div>
               <button
                 type="button"
                 className="mt-nav"
@@ -1626,6 +1640,9 @@ export default function MentorDashboard() {
                 <Icon name="clipboard" size={19} />
                 <span>Monitoring Penilaian</span>
               </button>
+            </div>
+            <div className="mt-sidebar-group">
+              <div className="mt-menu-label">VERIFIKASI</div>
               <button
                 type="button"
                 className="mt-nav"
@@ -1642,19 +1659,7 @@ export default function MentorDashboard() {
                 <Icon name="shield" size={19} />
                 <span>Verifikasi Lisensi &amp; Kompetensi</span>
               </button>
-              <button
-                type="button"
-                className="mt-nav"
-                onClick={() => {
-                  setSidebarHint("");
-                  openCalendar();
-                }}
-              >
-                <Icon name="calendar" size={19} />
-                <span>Jadwal Kegiatan Mingguan</span>
-              </button>
             </div>
-
             <div className="mt-sidebar-group">
               <div className="mt-menu-label">MANAJEMEN PESERTA</div>
               <button
@@ -1685,7 +1690,7 @@ export default function MentorDashboard() {
                 <span>Persetujuan Peserta</span>
               </button>
               {isAdmin && (
-                <button
+<button
                   type="button"
                   className="mt-nav"
                   onClick={() => navigate("/admin/persetujuan-mentor")}
@@ -1695,22 +1700,25 @@ export default function MentorDashboard() {
                 </button>
               )}
             </div>
-
           </nav>
         </div>
 
         <div className="mt-sidebar-bottom">
+          <div className="mt-menu-label">PENGATURAN AKUN</div>
           <div className="mt-sidebar-user">
-            <div className="mt-avatar">
-              {initials(accountName)}
-            </div>
-
-            <div>
-              <strong>{accountName}</strong>
-              <small>{accountRole} · Profil Akun</small>
-            </div>
+            <Icon name="user" size={19} />
+            <div><strong>Profil Akun</strong><small>{accountName} · {accountRole}</small></div>
           </div>
-
+          <button type="button" className="mt-nav" onClick={toggleTheme}>
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={19} />
+            <span>{theme === "dark" ? "Mode Terang" : "Mode Gelap"}</span>
+          </button>
+          {isAdmin && <button type="button" className="mt-nav" onClick={toggleMaintenance}
+            disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
+            aria-pressed={maintenance === true}>
+            <Icon name="tools" size={19} />
+            <span>{maintenanceSaving ? "Menyimpan..." : maintenance === true ? "Maintenance: ON" : maintenance === false ? "Maintenance: OFF" : "Maintenance: —"}</span>
+          </button>}
           <button
             type="button"
             className="mt-nav"
@@ -1739,6 +1747,7 @@ export default function MentorDashboard() {
             </span>
           </button>
         </div>
+        <div className="mt-erg-footer"><strong>ERG</strong><span>Emergency Response Group<br />PT Berau Coal</span></div>
       </aside>
 
       {/* =================================================
@@ -1779,7 +1788,7 @@ export default function MentorDashboard() {
             </small>
 
             <h1>
-              Dashboard Mentor OJT{" "}
+              Dashboard {isAdmin ? "Admin" : "Mentor"} OJT{" "}
               <span>MineTrack</span>
             </h1>
 
@@ -4669,4 +4678,25 @@ html[data-theme="dark"] .mt-status-active {
   }
 }
 
+
+/* Sidebar ERG — aset bawaan, tanpa perubahan background utama */
+.mt-sidebar, html[data-theme="dark"] .mt-sidebar {
+  background-color:#092d28;
+  background-image:linear-gradient(180deg,#092d28 0%,#092d28 48%,rgba(9,45,40,.94) 65%,rgba(4,35,30,.48) 100%),url("/background-erg.png.PNG");
+  background-position:center,bottom center;
+  background-size:cover,auto 46%; background-repeat:no-repeat;
+  justify-content:flex-start; scrollbar-width:thin;
+}
+.mt-sidebar-nav {gap:6px;}
+.mt-sidebar-group {gap:2px;padding:8px 0 10px;}
+.mt-sidebar-group .mt-menu-label,.mt-sidebar-bottom .mt-menu-label {color:#e5c46c;font-size:10px;letter-spacing:1.2px;}
+.mt-sidebar .mt-nav {min-height:40px;padding:8px 10px;font-size:12px;line-height:1.4;gap:10px;}
+.mt-sidebar .mt-nav.active {background:linear-gradient(100deg,#008954,#00a76a);}
+.mt-sidebar .mt-nav:focus-visible {outline:2px solid #f4cc57;outline-offset:-2px;}
+.mt-sidebar-bottom {margin-top:8px;padding-top:8px;}
+.mt-sidebar-user {padding:8px 10px;margin-bottom:3px;background:transparent;border:0;}
+.mt-sidebar-user svg {flex-shrink:0;}
+.mt-erg-footer {margin-top:auto;padding:42px 8px 12px;display:flex;align-items:center;gap:10px;color:white;}
+.mt-erg-footer strong {font-size:29px;font-style:italic;color:#f4cc57;}
+.mt-erg-footer span {font-size:10px;line-height:1.5;border-left:1px solid #ffffff55;padding-left:10px;}
 `;
