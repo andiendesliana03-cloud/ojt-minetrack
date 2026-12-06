@@ -167,6 +167,7 @@ export default function VerifikasiCredentials(){
                 <Icon name="file" size={19} />
                 <span>Monitoring Penilaian</span>
               </button>
+              <button type="button" className="vkerg-nav-item" onClick={() => navigate("/mentor/monitoring-lisensi-kompetensi")}><Icon name="shield" size={19}/><span>Monitoring Lisensi &amp; Kompetensi</span></button>
             </div>
             <div className="vkerg-nav-group">
               <div className="vkerg-nav-label">VERIFIKASI</div>
