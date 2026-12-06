@@ -1221,7 +1221,7 @@ function Stat({ label, value }) {
 // Keduanya diberikan oleh Edge Function posttest-access
 // hanya pada tanggal ujian dan kepada Peserta aktif.
 // ======================================================
-function PostTestAccess({ activity, programId, canAccess }) {
+function PostTestAccess({ activity, programId, canAccess, simulation = false }) {
   const [dateNow, setDateNow] = useState(todayWITA());
   const [credentials, setCredentials] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -1251,6 +1251,8 @@ function PostTestAccess({ activity, programId, canAccess }) {
 
   const date = activity.start;
   const known = activity.start === activity.end;
+  const testMode = simulation && dateNow === "2026-12-06" && ["2026-12-08", "2026-12-10"].includes(date);
+  const allowedToday = () => todayWITA() === date || (simulation && todayWITA() === "2026-12-06" && ["2026-12-08", "2026-12-10"].includes(date));
 
   if (!known) {
     return (
@@ -1260,7 +1262,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
     );
   }
 
-  if (dateNow !== date) {
+  if (dateNow !== date && !testMode) {
     return (
       <p className="dp-posttest-note" role="status">
         {dateNow < date
@@ -1280,7 +1282,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
   }
 
   async function showLink() {
-    if (busy || todayWITA() !== date || !canAccess || !programId) return;
+    if (busy || !allowedToday() || !canAccess || !programId) return;
     setBusy(true);
     setMessage("");
     setCredentials(null);
@@ -1297,7 +1299,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
         } catch {}
         throw new Error(detail);
       }
-      if (todayWITA() !== date) return;
+      if (!allowedToday()) return;
       if (!data?.available) {
         throw new Error(
           data?.message || "Link belum tersedia pada tanggal ini."
@@ -1319,7 +1321,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
 
   return (
     <div className="dp-posttest-box dp-no-print">
-      <strong>Post-Test tersedia hari ini (WITA)</strong>
+      <strong>{testMode ? "MODE UJI SIMULASI — jangan kirim jawaban" : "Post-Test tersedia hari ini (WITA)"}</strong>
       <p className="dp-posttest-note">
         Klik tombol berikut untuk memperoleh link dan password.
       </p>
@@ -1340,7 +1342,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Kerjakan Post-Test
+            {testMode ? "Buka Google Forms (uji saja)" : "Kerjakan Post-Test"}
           </a>
           <div className="dp-posttest-pass">
             <span>Password ujian:</span>
@@ -1353,7 +1355,7 @@ function PostTestAccess({ activity, programId, canAccess }) {
   );
 }
 
-function DashboardPostTestAgenda({programId, canAccess}) {
+function DashboardPostTestAgenda({programId, canAccess, simulation = false}) {
   const [dateNow,setDateNow]=useState(todayWITA);
   useEffect(()=>{
     const refresh=()=>setDateNow(todayWITA());
@@ -1369,12 +1371,12 @@ function DashboardPostTestAgenda({programId, canAccess}) {
         <Icon name="calendar" size={23}/>
         <div><strong>{e.title}</strong><div className="dp-muted">{formatDate(e.start)}</div></div>
       </div>
-      {e.start===dateNow ? <PostTestAccess activity={e} programId={programId} canAccess={canAccess}/> : <button type="button" className="dp-button secondary full" disabled>Belum tersedia · {formatDate(e.start)}</button>}
+      {(e.start===dateNow || (simulation && dateNow === "2026-12-06" && ["2026-12-08", "2026-12-10"].includes(e.start))) ? <PostTestAccess activity={e} programId={programId} canAccess={canAccess} simulation={simulation}/> : <button type="button" className="dp-button secondary full" disabled>Belum tersedia · {formatDate(e.start)}</button>}
     </div>
   )) : <EmptyState>Belum ada agenda mendatang.</EmptyState>;
 }
 
-function ActivityItem({ activity, programId, canAccessPostTest }) {
+function ActivityItem({ activity, programId, canAccessPostTest, simulation = false }) {
   return (
     <div className="dp-activity">
       <span className="dp-activity-icon">
@@ -1403,6 +1405,7 @@ function ActivityItem({ activity, programId, canAccessPostTest }) {
           activity={activity}
           programId={programId}
           canAccess={canAccessPostTest}
+          simulation={simulation}
         />
       </div>
     </div>
@@ -4150,7 +4153,7 @@ export default function DashboardPeserta() {
                     <section className="dp-panel final-agenda">
                       <h2><Icon name="calendar"/> Agenda Mendatang</h2>
                       <p className="dp-muted">Jadwal kegiatan OJT berikutnya</p>
-                      <DashboardPostTestAgenda programId={program?.id} canAccess={canInputOwnData}/>
+                      <DashboardPostTestAgenda programId={program?.id} canAccess={canInputOwnData} simulation={canInputOwnData && account?.id === "a3d5a0aa-a3a6-4900-bddd-4591fd5e8b2f" && program?.id === "4c070b60-ca77-49dd-8056-cd251a4664a4"}/>
                       <button className="dp-button full" onClick={()=>navigatePage("jadwal")}>Lihat Kalender Kegiatan</button>
                     </section>
                     <section className="dp-panel"><h2><Icon name="bell"/> Notifikasi & Pengingat</h2><p className="dp-muted">Informasi penting untuk Anda</p>{[["check","Verifikasi Kegiatan",`${weeklyData.achievements.filter(r=>normalize(r.status)==="pending").length} achievement menunggu verifikasi`,"achievement"],["shield","Lisensi & Kompetensi",credentialReminder,"simper"],["chart","Target Mingguan","Pantau pencapaian target minggu ini","monitoring"],["file","Penilaian & Evaluasi","Lihat hasil penilaian Anda","hasil"]].map(([icon,label,detail,target])=><button className="final-notice" key={label} onClick={()=>navigatePage(target)}><Icon name={icon}/><span><strong>{label}</strong><small>{detail}</small></span><Icon name="right"/></button>)}</section>
@@ -4228,6 +4231,7 @@ export default function DashboardPeserta() {
                           activity={item}
                           programId={program?.id}
                           canAccessPostTest={canInputOwnData}
+                          simulation={canInputOwnData && account?.id === "a3d5a0aa-a3a6-4900-bddd-4591fd5e8b2f" && program?.id === "4c070b60-ca77-49dd-8056-cd251a4664a4"}
                         />
                       )
                     )
