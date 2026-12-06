@@ -657,6 +657,8 @@ export default function MentorDashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [sidebarHint, setSidebarHint] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [maintenanceConfirm, setMaintenanceConfirm] = useState(false);
 
   const [access, setAccess] = useState("checking");
   const [maintenance, setMaintenance] = useState(null);
@@ -665,6 +667,12 @@ export default function MentorDashboard() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!profileOpen && !maintenanceConfirm) return;
+    const close = e => { if (e.key === "Escape") { setProfileOpen(false); setMaintenanceConfirm(false); } };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [profileOpen, maintenanceConfirm]);
   const isAdmin = clean(account?.role) === "admin";
   const currentWeek = GLOBAL_WEEKS[selectedWeek - 1];
 
@@ -739,7 +747,7 @@ export default function MentorDashboard() {
   async function toggleMaintenance() {
     if (!isAdmin || access !== "allowed" || maintenanceSaving || typeof maintenance !== "boolean") return;
     const next = !maintenance;
-    if (!window.confirm(next ? "Aktifkan Maintenance Mode? Akses non-Admin dapat dibatasi." : "Nonaktifkan Maintenance Mode?")) return;
+    setMaintenanceConfirm(false);
     setMaintenanceSaving(true);
     setError("");
     try {
@@ -756,6 +764,7 @@ export default function MentorDashboard() {
       setMaintenance(await maintenanceStatus());
     } catch (err) {
       setError(`Maintenance Mode: ${err?.message || "Gagal menyimpan pengaturan."}`);
+      window.requestAnimationFrame(() => document.querySelector(".mt-error")?.scrollIntoView({block:"center",behavior:"smooth"}));
       try { setMaintenance(await maintenanceStatus()); } catch { setMaintenance(null); }
     } finally {
       setMaintenanceSaving(false);
@@ -1563,6 +1572,18 @@ export default function MentorDashboard() {
     <div className="mt-shell">
       <style>{dashboardCSS}</style>
 
+      {profileOpen && <div className="mt-dialog-backdrop" onClick={() => setProfileOpen(false)}>
+        <section className="mt-dialog" role="dialog" aria-modal="true" aria-label="Profil Akun" onClick={e => e.stopPropagation()}>
+          <h2>Profil Akun</h2><p>{accountRole}</p>
+          <dl><dt>Nama</dt><dd>{accountName}</dd><dt>Email</dt><dd>{account?.email || "—"}</dd><dt>Departemen</dt><dd>{account?.department || "—"}</dd><dt>Hak akses</dt><dd>{accountRole}</dd></dl>
+          <button type="button" autoFocus onClick={() => setProfileOpen(false)}>Tutup</button>
+        </section></div>}
+      {isAdmin && maintenanceConfirm && <div className="mt-dialog-backdrop" onClick={() => setMaintenanceConfirm(false)}>
+        <section className="mt-dialog" role="dialog" aria-modal="true" aria-label="Konfirmasi Maintenance" onClick={e => e.stopPropagation()}>
+          <h2>{maintenance ? "Nonaktifkan" : "Aktifkan"} Maintenance?</h2>
+          <p>{maintenance ? "Akses normal akan dibuka kembali." : "Akses Mentor dan Peserta dapat dibatasi. Admin dan akun simulasi tetap memiliki akses sesuai kebijakan sistem."}</p>
+          <div className="mt-dialog-actions"><button type="button" autoFocus onClick={() => setMaintenanceConfirm(false)}>Batal</button><button type="button" disabled={maintenanceSaving || typeof maintenance !== "boolean"} onClick={toggleMaintenance}>Konfirmasi</button></div>
+        </section></div>}
       {/* OVERLAY MOBILE */}
 
       {menuOpen && (
@@ -1705,15 +1726,15 @@ export default function MentorDashboard() {
 
         <div className="mt-sidebar-bottom">
           <div className="mt-menu-label">PENGATURAN AKUN</div>
-          <div className="mt-sidebar-user">
+          <button type="button" className="mt-sidebar-user" onClick={() => { setMenuOpen(false); setProfileOpen(true); }}>
             <Icon name="user" size={19} />
             <div><strong>Profil Akun</strong><small>{accountName} · {accountRole}</small></div>
-          </div>
+          </button>
           <button type="button" className="mt-nav" onClick={toggleTheme}>
             <Icon name={theme === "dark" ? "sun" : "moon"} size={19} />
             <span>{theme === "dark" ? "Mode Terang" : "Mode Gelap"}</span>
           </button>
-          {isAdmin && <button type="button" className="mt-nav" onClick={toggleMaintenance}
+          {isAdmin && <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); setMaintenanceConfirm(true); }}
             disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
             aria-pressed={maintenance === true}>
             <Icon name="tools" size={19} />
@@ -1815,7 +1836,7 @@ export default function MentorDashboard() {
             </div>
           </div>
 
-          <div className="mt-hero-user">
+          <button type="button" className="mt-hero-user" onClick={() => setProfileOpen(true)} aria-label="Buka profil akun">
             <span className="mt-avatar">
               {initials(accountName)}
             </span>
@@ -1824,7 +1845,7 @@ export default function MentorDashboard() {
               <strong>{accountName}</strong>
               <small>{accountRole}</small>
             </div>
-          </div>
+          </button>
         </header>
 
         {/* =================================================
@@ -1845,7 +1866,7 @@ export default function MentorDashboard() {
             <div className="mt-toolbar-actions">
               {isAdmin && (
                 <button type="button" className="mt-theme-button"
-                  onClick={toggleMaintenance}
+                  onClick={() => { setMenuOpen(false); setMaintenanceConfirm(true); }}
                   disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
                   aria-pressed={maintenance === true}
                   title="Pengaturan Maintenance Mode khusus Administrator">
@@ -4699,4 +4720,12 @@ html[data-theme="dark"] .mt-status-active {
 .mt-erg-footer {margin-top:auto;padding:42px 8px 12px;display:flex;align-items:center;gap:10px;color:white;}
 .mt-erg-footer strong {font-size:29px;font-style:italic;color:#f4cc57;}
 .mt-erg-footer span {font-size:10px;line-height:1.5;border-left:1px solid #ffffff55;padding-left:10px;}
+
+.mt-sidebar-user,.mt-hero-user {cursor:pointer;text-align:left;font-family:inherit;color:inherit;}
+.mt-sidebar-user {width:100%;color:#d7eee4;}
+.mt-sidebar-user:hover,.mt-hero-user:hover {background:#ffffff18;}
+.mt-dialog-backdrop {position:fixed;inset:0;z-index:10000;background:#0009;display:grid;place-items:center;padding:20px;}
+.mt-dialog {width:min(100%,440px);max-height:85vh;overflow:auto;background:#fff;color:#153b32;border:1px solid #47756a;border-radius:18px;padding:24px;box-shadow:0 16px 60px #0005;}
+html[data-theme="dark"] .mt-dialog {background:#10352f;color:#e5f5ed;}
+.mt-dialog h2 {margin:0 0 12px;font-size:22px;}.mt-dialog p {line-height:1.6;}.mt-dialog dt {font-size:12px;opacity:.75;margin-top:12px;}.mt-dialog dd {margin:4px 0;overflow-wrap:anywhere;}.mt-dialog button {background:#00865b;color:white;border:1px solid #56b998;border-radius:9px;padding:10px 18px;cursor:pointer;font:inherit;}.mt-dialog-actions {display:flex;gap:10px;justify-content:flex-end;}
 `;
