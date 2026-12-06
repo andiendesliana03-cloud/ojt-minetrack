@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 const SIM = "a3d5a0aa-a3a6-4900-bddd-4591fd5e8b2f";
+const credentialAliases = {"KMKOP Ketinggian": "KMKOP Izin Bekerja di Ketinggian", "KMKOP Dekat Air": "KMKOP Izin Bekerja di Dekat Air", "KPP (Peledakan)": "KMKOP KPP Pertama", "KMKOP Dasar Listrik": "KMKOP Dasar K3 Listrik", "Land Clearing": "KMKOP Land Clearing", "Tunnel": "KMKOP Tenaga Teknis CPP / Tunnel", "KMKOP Ruang Terbatas": "KMKOP Izin Bekerja Pada Ruang Terbatas", "IKPM": "KMKOP Izin Pengangkatan dan Pengangkutan Material", "KMKOP Panas": "KMKOP Izin Bekerja di Dekat Panas", "KMKOP Izin Pengangkatan & Pengangkutan Material": "KMKOP Izin Pengangkatan dan Pengangkutan Material"};
+const credentialDisplay = value => Object.prototype.hasOwnProperty.call(credentialAliases,value) ? credentialAliases[value] : value;
 const TABLES = { Lisensi: "participant_licenses", Kompetensi: "participant_competencies" };
 const SITES = ["BMO 1","BMO 2","BMO 3","GMO NORTH","HO","LMO","PMO","SMO","SRN","TSP"];
 const initials = v => String(v || "Pengguna").split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase();
@@ -21,7 +23,7 @@ async function fetchRows(kind, simulation=false){
   if(last) q=q.gt("id",last);
   const {data,error}=await q; if(error) throw error;
   if(!data?.length) return rows;
-  rows.push(...data.map(r=>({...r,kind,title:r.license_type||r.competency_type})));
+  rows.push(...data.map(r=>({...r,kind,title:credentialDisplay(r.license_type||r.competency_type)})));
   const next=data[data.length-1].id; if(!next||next===last) throw new Error("Pagination gagal"); last=next;
  }
 }
