@@ -363,6 +363,10 @@ async function fetchDashboardData(userRole) {
 
 function MonitoringIcon({ name, size = 19 }) {
   const paths = {
+    user: <><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></>,
+    moon: <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>,
+    tools: <path d="m14 6 4-4 4 4-4 4-4-1-9 12-3-3 12-9z"/>,
     home: <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />,
     chart: <path d="M3 21h18M6 17v-5M12 17V7M18 17V3" />,
     shield: <><path d="m12 2 9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6z" /><path d="m8 12 3 3 5-6" /></>,
@@ -600,6 +604,41 @@ export default function MonitoringKegiatanPage() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const refreshInFlight = useRef(false);
   const isAdmin = normalize(account?.role) === "admin";
+  const [theme, setTheme] = useState("dark");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [maintenanceConfirm, setMaintenanceConfirm] = useState(false);
+  const [maintenance, setMaintenance] = useState(null);
+  const [maintenanceSaving, setMaintenanceSaving] = useState(false);
+  const navigate = path => { setMenuOpen(false); router.push(path); };
+  useEffect(() => {
+    const sync = () => setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
+    sync(); const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+    return () => observer.disconnect();
+  }, []);
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme",next);
+    document.documentElement.style.colorScheme=next;
+    try { localStorage.setItem("ojt-minetrack-theme",next); } catch {}
+    setTheme(next);
+  }
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active=true;
+    async function read() { const {data,error}=await supabase.from("app_settings").select("maintenance_mode").eq("id",1).maybeSingle(); if(active) setMaintenance(!error && typeof data?.maintenance_mode === "boolean" ? data.maintenance_mode : null); }
+    read(); const timer=setInterval(read,60000); return ()=>{active=false;clearInterval(timer);};
+  },[isAdmin]);
+  useEffect(()=>{const close=e=>{if(e.key==="Escape"){setProfileOpen(false);setMaintenanceConfirm(false);}};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[]);
+  async function toggleMaintenance() {
+    if(!isAdmin || maintenanceSaving || typeof maintenance!=="boolean") return;
+    const next=!maintenance; setMaintenanceSaving(true);setMaintenanceConfirm(false);setError("");
+    try {
+      const access=await verifyAccess(); if(!access || access.role!=="admin" || access.user.id!==account.id) throw new Error("Akses admin tidak valid.");
+      const {data,error}=await supabase.from("app_settings").update({maintenance_mode:next}).eq("id",1).eq("maintenance_mode",maintenance).select("maintenance_mode").maybeSingle();
+      if(error) throw error; if(data?.maintenance_mode!==next) throw new Error("Status berubah atau izin ditolak. Refresh halaman."); setMaintenance(next);
+    } catch(err){setError(err.message);setMaintenance(null);} finally {setMaintenanceSaving(false);}
+  }
 
   const verifyAccess = useCallback(async () => {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -611,7 +650,7 @@ export default function MonitoringKegiatanPage() {
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("id,full_name,role")
+      .select("id,full_name,role,department")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -629,7 +668,7 @@ export default function MonitoringKegiatanPage() {
       throw new Error("Monitoring Kegiatan hanya tersedia untuk Admin dan Mentor.");
     }
 
-    return { user, profile, role };
+    return { user, profile: { ...profile, email: user.email }, role };
   }, [router]);
 
   const applyData = useCallback((profile, nextData) => {
@@ -786,6 +825,8 @@ export default function MonitoringKegiatanPage() {
     <main className="mp-root">
       <style>{css}</style>
 
+      {profileOpen && <div className="mp-dialog-backdrop" onClick={()=>setProfileOpen(false)}><section className="mp-card mp-dialog" role="dialog" aria-modal="true" aria-label="Profil Akun" onClick={e=>e.stopPropagation()}><h2>Profil Akun</h2><p>{accountName}</p><p>{account.email || "—"}</p><p>{account.department || "—"}</p><p>{accountRole}</p><button autoFocus onClick={()=>setProfileOpen(false)}>Tutup</button></section></div>}
+      {isAdmin && maintenanceConfirm && <div className="mp-dialog-backdrop" onClick={()=>setMaintenanceConfirm(false)}><section className="mp-card mp-dialog" role="dialog" aria-modal="true" aria-label="Konfirmasi Maintenance" onClick={e=>e.stopPropagation()}><h2>{maintenance ? "Nonaktifkan" : "Aktifkan"} Maintenance?</h2><p>Perubahan berlaku untuk sistem OJT sesuai kebijakan akses.</p><button autoFocus onClick={()=>setMaintenanceConfirm(false)}>Batal</button> <button onClick={toggleMaintenance}>Konfirmasi</button></section></div>}
       {menuOpen && (
         <button
           type="button"
@@ -810,154 +851,155 @@ export default function MonitoringKegiatanPage() {
               </p>
             </div>
 
-            <nav className="mt-sidebar-nav" aria-label="Navigasi Mentor dan Admin">
-              <div className="mt-sidebar-group">
-                <div className="mt-menu-label">MENU UTAMA</div>
-
-                <button
+          <nav className="mt-sidebar-nav" aria-label="Navigasi Mentor dan Admin">
+            <div className="mt-sidebar-group">
+              <div className="mt-menu-label">UTAMA</div>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => {
+                  navigate("/");
+                }}
+              >
+                <MonitoringIcon name="home" size={19} />
+                <span>Dashboard {isAdmin ? "Admin" : "Mentor"}</span>
+              </button>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => {
+                  navigate("/#jadwal-kegiatan");
+                }}
+              >
+                <MonitoringIcon name="calendar" size={19} />
+                <span>Jadwal Kegiatan Mingguan</span>
+              </button>
+            </div>
+            <div className="mt-sidebar-group">
+              <div className="mt-menu-label">MONITORING OJT</div>
+              <button
+                type="button"
+                className="mt-nav active" aria-current="page"
+                onClick={() => setMenuOpen(false)}
+              >
+                <MonitoringIcon name="chart" size={19} />
+                <span>Monitoring Kegiatan</span>
+              </button>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => navigate("/mentor/monitoring-penilaian")}
+              >
+                <MonitoringIcon name="file" size={19} />
+                <span>Monitoring Penilaian</span>
+              </button>
+            </div>
+            <div className="mt-sidebar-group">
+              <div className="mt-menu-label">VERIFIKASI</div>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => navigate("/mentor/verifikasi-kegiatan")}
+              >
+                <MonitoringIcon name="shield" size={19} />
+                <span>Verifikasi Kegiatan</span>
+              </button>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => navigate("/mentor/verifikasi-lisensi-kompetensi")}
+              >
+                <MonitoringIcon name="shield" size={19} />
+                <span>Verifikasi Lisensi &amp; Kompetensi</span>
+              </button>
+            </div>
+            <div className="mt-sidebar-group">
+              <div className="mt-menu-label">MANAJEMEN PESERTA</div>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => {
+                  navigate("/#daftar-peserta");
+                }}
+              >
+                <MonitoringIcon name="users" size={19} />
+                <span>Peserta OJT</span>
+              </button>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => navigate("/mentor/daftar-peserta")}
+              >
+                <MonitoringIcon name="file" size={19} />
+                <span>Pendaftaran Peserta</span>
+              </button>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => navigate("/mentor/persetujuan-peserta")}
+              >
+                <MonitoringIcon name="check" size={19} />
+                <span>Persetujuan Peserta</span>
+              </button>
+              {isAdmin && (
+<button
                   type="button"
                   className="mt-nav"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/");
-                  }}
-                >
-                  <MonitoringIcon name="home" size={19} />
-                  <span>{isAdmin ? "Dashboard Admin" : "Dashboard Mentor"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mt-nav active"
-                  aria-current="page"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <MonitoringIcon name="chart" size={19} />
-                  <span>Monitoring Kegiatan</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mt-nav"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/mentor/monitoring-penilaian");
-                  }}
-                >
-                  <MonitoringIcon name="file" size={19} />
-                  <span>Monitoring Penilaian</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mt-nav"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/mentor/verifikasi-kegiatan");
-                  }}
-                >
-                  <MonitoringIcon name="shield" size={19} />
-                  <span>Verifikasi Kegiatan</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mt-nav"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/#jadwal-kegiatan");
-                  }}
-                >
-                  <MonitoringIcon name="calendar" size={19} />
-                  <span>Jadwal Kegiatan Mingguan</span>
-                </button>
-              </div>
-
-              <div className="mt-sidebar-group">
-                <div className="mt-menu-label">MANAJEMEN PESERTA</div>
-
-                <button
-                  type="button"
-                  className="mt-nav"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/#daftar-peserta");
-                  }}
-                >
-                  <MonitoringIcon name="users" size={19} />
-                  <span>Peserta OJT</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mt-nav"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/mentor/daftar-peserta");
-                  }}
-                >
-                  <MonitoringIcon name="file" size={19} />
-                  <span>Pendaftaran Peserta</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mt-nav"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/mentor/persetujuan-peserta");
-                  }}
+                  onClick={() => navigate("/admin/persetujuan-mentor")}
                 >
                   <MonitoringIcon name="check" size={19} />
-                  <span>Persetujuan Peserta</span>
+                  <span>Persetujuan Mentor</span>
                 </button>
-
-                {isAdmin && (
-                  <button
-                    type="button"
-                    className="mt-nav"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      router.push("/admin/persetujuan-mentor");
-                    }}
-                  >
-                    <MonitoringIcon name="check" size={19} />
-                    <span>Persetujuan Mentor</span>
-                  </button>
-                )}
-              </div>
-            </nav>
-          </div>
-
-          <div className="mt-sidebar-bottom">
-            <div className="mt-sidebar-user">
-              <div className="mt-avatar">{initials(accountName)}</div>
-              <div>
-                <strong>{accountName}</strong>
-                <small>{accountRole} · Profil Akun</small>
-              </div>
+              )}
             </div>
+          </nav>
+        </div>
 
-            <button
-              type="button"
-              className="mt-nav"
-              onClick={() => refresh()}
-              disabled={refreshing}
-            >
-              <MonitoringIcon name="refresh" size={19} />
-              <span>{refreshing ? "Memperbarui..." : "Refresh Data"}</span>
-            </button>
+        <div className="mt-sidebar-bottom">
+          <div className="mt-menu-label">PENGATURAN AKUN</div>
+          <button type="button" className="mt-sidebar-user" onClick={() => { setMenuOpen(false); setProfileOpen(true); }}>
+            <MonitoringIcon name="user" size={19} />
+            <div><strong>Profil Akun</strong><small>{accountName} · {accountRole}</small></div>
+          </button>
+          <button type="button" className="mt-nav" onClick={toggleTheme}>
+            <MonitoringIcon name={theme === "dark" ? "sun" : "moon"} size={19} />
+            <span>{theme === "dark" ? "Mode Terang" : "Mode Gelap"}</span>
+          </button>
+          {isAdmin && <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); setMaintenanceConfirm(true); }}
+            disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
+            aria-pressed={maintenance === true}>
+            <MonitoringIcon name="tools" size={19} />
+            <span>{maintenanceSaving ? "Menyimpan..." : maintenance === true ? "Maintenance: ON" : maintenance === false ? "Maintenance: OFF" : "Maintenance: —"}</span>
+          </button>}
+          <button
+            type="button"
+            className="mt-nav"
+            onClick={() => refresh()}
+            disabled={refreshing}
+          >
+            <MonitoringIcon name="refresh" size={19} />
+            <span>
+              {refreshing
+                ? "Memperbarui..."
+                : "Refresh Data"}
+            </span>
+          </button>
 
-            <button
-              type="button"
-              className="mt-nav"
-              onClick={logout}
-              disabled={loggingOut}
-            >
-              <MonitoringIcon name="logout" size={19} />
-              <span>{loggingOut ? "Sedang Keluar..." : "Keluar Akun"}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="mt-nav"
+            onClick={logout}
+            disabled={loggingOut}
+          >
+            <MonitoringIcon name="logout" size={19} />
+            <span>
+              {loggingOut
+                ? "Sedang Keluar..."
+                : "Keluar Akun"}
+            </span>
+          </button>
+        </div>
+        <div className="mt-erg-footer"><strong>ERG</strong><span>Emergency Response Group<br />PT Berau Coal</span></div>
         </aside>
 
         <div className="mp-main">
@@ -1740,4 +1782,30 @@ html[data-theme="dark"] .mp-root .mt-sidebar {
   .mp-root .mp-main { padding: 14px; }
   .mp-root .mt-mobile-header { margin: -14px -14px 0; }
 }
+
+.mp-root .mt-sidebar, html[data-theme="dark"] .mp-root .mt-sidebar {
+  background-color:#092d28;
+  background-image:linear-gradient(180deg,#092d28 0%,#092d28 48%,rgba(9,45,40,.94) 65%,rgba(4,35,30,.48) 100%),url("/background-erg.png.PNG");
+  background-position:center,bottom center;
+  background-size:cover,auto 46%; background-repeat:no-repeat;
+  justify-content:flex-start; scrollbar-width:thin;
+}
+.mp-root .mt-sidebar-nav {gap:6px;}
+.mp-root .mt-sidebar-group {gap:2px;padding:8px 0 10px;}
+.mp-root .mt-sidebar-group .mt-menu-label,.mp-root .mt-sidebar-bottom .mt-menu-label {color:#e5c46c;font-size:10px;letter-spacing:1.2px;}
+.mp-root .mt-sidebar .mt-nav {min-height:40px;padding:8px 10px;font-size:12px;line-height:1.4;gap:10px;}
+.mp-root .mt-sidebar .mt-nav.active {background:linear-gradient(100deg,#008954,#00a76a);}
+.mp-root .mt-sidebar .mt-nav:focus-visible {outline:2px solid #f4cc57;outline-offset:-2px;}
+.mp-root .mt-sidebar-bottom {margin-top:8px;padding-top:8px;}
+.mp-root .mt-sidebar-user {padding:8px 10px;margin-bottom:3px;background:transparent;border:0;}
+.mp-root .mt-sidebar-user svg {flex-shrink:0;}
+.mp-root .mt-erg-footer {margin-top:auto;padding:42px 8px 12px;display:flex;align-items:center;gap:10px;color:white;}
+.mp-root .mt-erg-footer strong {font-size:29px;font-style:italic;color:#f4cc57;}
+.mp-root .mt-erg-footer span {font-size:10px;line-height:1.5;border-left:1px solid #ffffff55;padding-left:10px;}
+
+
+.mp-root .mt-sidebar-user {width:100%;text-align:left;color:#e5f6ed;cursor:pointer;}
+.mp-root .mt-sidebar-user:hover {background:#ffffff16;}
+.mp-dialog-backdrop {position:fixed;inset:0;z-index:1000;background:#0009;display:grid;place-items:center;padding:20px;}
+.mp-dialog {width:min(420px,100%);display:grid;gap:12px;max-height:90vh;overflow:auto;}
 `;
