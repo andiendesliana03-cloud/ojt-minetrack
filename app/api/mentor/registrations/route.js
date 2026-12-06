@@ -2,6 +2,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+const SIMULATION_USER_ID = "a3d5a0aa-a3a6-4900-bddd-4591fd5e8b2f";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -215,14 +217,14 @@ async function getParticipantEmails(admin, participantIds) {
 
 export async function GET(request) {
   try {
-    // 1. AUTENTIKASI MENTOR
+    // 1. AUTENTIKASI ADMIN / MENTOR
 
     const authorization =
       request.headers.get("authorization") || "";
 
     if (!authorization.startsWith("Bearer ")) {
       return fail(
-        "Silakan login sebagai Mentor.",
+        "Silakan login sebagai Admin atau Mentor.",
         401
       );
     }
@@ -268,9 +270,9 @@ export async function GET(request) {
       throw mentorError;
     }
 
-    if (!mentor || mentor.role !== "mentor") {
+    if (!mentor || !["admin", "mentor"].includes(mentor.role)) {
       return fail(
-        "Hanya Mentor yang dapat melihat pengajuan.",
+        "Hanya Admin atau Mentor yang dapat melihat pengajuan.",
         403
       );
     }
@@ -344,8 +346,8 @@ export async function GET(request) {
       );
     }
 
-    const newRows = newResult.data || [];
-    const legacyRows = legacyResult.data || [];
+    const newRows = (newResult.data || []).filter(row => row.participant_id !== SIMULATION_USER_ID);
+    const legacyRows = (legacyResult.data || []).filter(row => row.user_id !== SIMULATION_USER_ID);
 
     // 3. AMBIL PROFIL PESERTA
 
@@ -519,8 +521,8 @@ export async function GET(request) {
       mentor: {
         id: mentor.id,
         full_name:
-          mentor.full_name || "Mentor OJT",
-        role: "mentor",
+          mentor.full_name || (mentor.role === "admin" ? "Administrator" : "Mentor OJT"),
+        role: mentor.role,
       },
     });
 
