@@ -797,6 +797,50 @@ export default function MonitoringPenilaianPage() {
     window.print();
   }
 
+  function exportPostTestMatrix(format) {
+    const schedule = [{"week": 8, "date": "2026-11-03", "title": "Navigasi Darat"}, {"week": 8, "date": "2026-11-05", "title": "Water Rescue"}, {"week": 9, "date": "2026-11-10", "title": "Medical"}, {"week": 9, "date": "2026-11-12", "title": "CSSR"}, {"week": 10, "date": "2026-11-17", "title": "Scene Size Up"}, {"week": 10, "date": "2026-11-19", "title": "RAR"}, {"week": 11, "date": "2026-11-24", "title": "HAR"}, {"week": 11, "date": "2026-11-26", "title": "Fire"}, {"week": 12, "date": "2026-12-01", "title": "Hazmat"}, {"week": 12, "date": "2026-12-03", "title": "CSR"}, {"week": 13, "date": "2026-12-08", "title": "Navigasi Darat"}, {"week": 13, "date": "2026-12-10", "title": "Water Rescue"}, {"week": 14, "date": "2026-12-15", "title": "Medical"}, {"week": 14, "date": "2026-12-17", "title": "CSSR"}, {"week": 15, "date": "2026-12-22", "title": "Scene Size Up"}, {"week": 15, "date": "2026-12-24", "title": "RAR"}];
+    const inRange = date => (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
+    const columns = schedule.filter(x => x.week === selectedWeek && inRange(x.date));
+    const key = title => String(title || '').toLowerCase().replace(/^post[ -]?test\s*(materi\s*)?/,'').replace(/[- ]ojt$/,'').replace(/[^a-z0-9]/g,'');
+    for (const entry of activeEntries.filter(x => inRange(x.date))) {
+      if (!columns.some(c => c.date === entry.date && key(c.title) === key(entry.title))) columns.push({date:entry.date,title:entry.title,extra:true});
+    }
+    columns.sort((a,b)=>a.date.localeCompare(b.date)||a.title.localeCompare(b.title));
+    if (!columns.length) { window.alert('Belum ada jadwal atau data Post-Test pada periode ini.'); return; }
+    const today = todayWITA();
+    const people = activePrograms.filter(p => siteFilter === 'all' || normalizeSite(p.site) === siteFilter).map(p => {
+      const name = p.peserta?.full_name || 'Peserta OJT';
+      const cells = columns.map(c => {
+        const applicable = !c.extra && (!p.start_date || c.date >= p.start_date) && (!p.end_date || c.date <= p.end_date);
+        const matches = activeEntries.filter(e => e.programId === p.id && e.date === c.date && key(e.title) === key(c.title));
+        const verified = matches.filter(e=>e.status==='verified' && e.score != null && e.score !== '').sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+        if (verified.length) return {value:verified[0].score,kind:'verified',applicable};
+        if (matches.some(e=>e.status==='pending')) return {value:'Pending',kind:'pending',applicable};
+        if (matches.length) return {value:'Perlu pemeriksaan',kind:'other',applicable};
+        if (!applicable) return {value:'—',kind:'na',applicable};
+        return {value:c.date > today ? 'Belum jadwal' : 'Belum ada nilai',kind:c.date > today ? 'future':'not_started',applicable};
+      });
+      const total = cells.filter(c=>c.applicable).length, done = cells.filter(c=>c.applicable && c.kind==='verified').length;
+      const status = !total ? 'Tidak terjadwal' : done===total ? 'Selesai' : done ? 'Dalam proses' : 'Belum selesai';
+      return {name,site:p.site || '—',department:p.peserta?.department || '—',cells,total,done,status};
+    }).filter(p => (statusFilter==='all' || p.cells.some(c=>c.kind===statusFilter)) && (!search || [p.name,p.site,p.department,...columns.map(c=>c.title),...p.cells.map(c=>c.value)].join(' ').toLowerCase().includes(search.toLowerCase().trim()))).sort((a,b)=>a.name.localeCompare(b.name));
+    const complete=people.filter(p=>p.status==='Selesai').length, partial=people.filter(p=>p.status==='Dalam proses').length, incomplete=people.filter(p=>p.status==='Belum selesai').length;
+    const headers=['No','Peserta','Site',...columns.map(c=>c.title+' · '+formatDate(c.date)+(c.extra?' (di luar jadwal)':'')),'Penyelesaian','Status'];
+    const rows=people.map((p,i)=>[i+1,p.name,p.site,...p.cells.map(c=>c.value),p.done+'/'+p.total,p.status]);
+    const title='Rekap Post-Test Peserta OJT – Week '+selectedWeek;
+    const stamp=new Date().toLocaleString('id-ID',{timeZone:'Asia/Makassar'})+' WITA';
+    const summary='Total: '+people.length+' | Selesai: '+complete+' | Dalam proses: '+partial+' | Belum selesai: '+incomplete+' | Tidak terjadwal: '+(people.length-complete-partial-incomplete);
+    const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    if(format==='excel') {
+      const cell=(v,style='')=>'<Cell'+(style?' ss:StyleID="'+style+'"':'')+'><Data ss:Type="'+(typeof v==='number'?'Number':'String')+'">'+esc(v)+'</Data></Cell>';
+      const styles='<Styles><Style ss:ID="head"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#073D32" ss:Pattern="Solid"/><Alignment ss:WrapText="1"/></Style><Style ss:ID="verified"><Interior ss:Color="#DDF4E5" ss:Pattern="Solid"/></Style><Style ss:ID="pending"><Interior ss:Color="#FFF0C4" ss:Pattern="Solid"/></Style><Style ss:ID="not_started"><Interior ss:Color="#FBE0E0" ss:Pattern="Solid"/></Style></Styles>';
+      const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+styles+'<Worksheet ss:Name="Rekap"><Table>'+headers.map((_,i)=>'<Column ss:Width="'+(i===1?220:i===0?35:135)+'"/>').join('')+[title,'Emergency Response Group – PT Berau Coal',periodLabel,summary,'Diekspor: '+stamp].map(v=>'<Row>'+cell(v,'head')+'</Row>').join('')+'<Row ss:Height="35">'+headers.map(v=>cell(v,'head')).join('')+'</Row>'+rows.map((r,i)=>'<Row>'+r.map((v,j)=>cell(v,['verified','pending','not_started'].includes(people[i].cells[j-3]?.kind)?people[i].cells[j-3].kind:'')).join('')+'</Row>').join('')+'</Table></Worksheet></Workbook>';
+      const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'})); const a=document.createElement('a'); a.href=url;a.download='Rekap_PostTest_Week'+selectedWeek+'.xml';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);return;
+    }
+    const win=window.open('','_blank'); if(!win){window.alert('Izinkan pop-up untuk membuka laporan.');return;}
+    win.document.write('<!doctype html><html lang="id"><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font:12px Arial;color:#16332c;margin:20px}header{background:#073d32;color:white;padding:20px;border-bottom:5px solid #d8b451}h1{margin:8px 0}table{width:100%;border-collapse:collapse}th,td{padding:8px;border:1px solid #ccd8d3;text-align:left}th{background:#073d32;color:white}tr:nth-child(even){background:#f1f5f3}.verified{background:#ddf4e5}.pending{background:#fff0c4}.not_started{background:#fbe0e0}thead{display:table-header-group}tr{break-inside:avoid}aside{padding:15px;background:#eef4f1;margin:15px 0}footer{margin-top:15px}@media print{button{display:none}body{margin:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style><button onclick="window.print()">Cetak / Simpan PDF</button><header>OJT MineTrack v2.0 · ERG<h1>'+esc(title)+'</h1>Emergency Response Group – PT Berau Coal</header><aside>'+esc(periodLabel)+' · '+esc(siteFilter==='all'?'Semua Site':siteFilter)+'<p>'+esc(summary)+'</p></aside><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr>'+r.map((v,j)=>'<td class="'+(people[i].cells[j-3]?.kind||'')+'">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table><footer>Nilai resmi: terverifikasi. Belum ada nilai tidak membuktikan ketidakhadiran. Penyelesaian hanya materi terjadwal dalam periode program. · '+esc(stamp)+'</footer></html>');win.document.close();
+  }
+
   function exportCsv() {
     const headers = ["No", "Peserta", "Departemen", "Site", "Judul Penilaian", "Nilai", "Tanggal", "Status"];
     const rows = filteredRows.map((row, index) => [index + 1, row.person, row.department, row.site, row.title, row.score ?? "", row.date || "", row.status]);
@@ -1122,7 +1166,7 @@ export default function MonitoringPenilaianPage() {
           </section>
 
           <section className="mpen-table-panel">
-            <div className="mpen-table-heading"><div><h2>Daftar Peserta – {tabLabel} · Week {String(selectedWeek).padStart(2, "0")}</h2><p>Hanya data {periodLabel}. Pilih Week lain untuk melihat penilaian mingguan sebelumnya.</p></div><div className="mpen-table-actions"><label className="mpen-search"><Icon name="search" size={17}/><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama peserta, site, atau penilaian..."/></label><button type="button" className="mpen-export" onClick={exportCsv} disabled={loading || !filteredRows.length}><Icon name="download" size={16}/> Ekspor</button></div></div>
+            <div className="mpen-table-heading"><div><h2>Daftar Peserta – {tabLabel} · Week {String(selectedWeek).padStart(2, "0")}</h2><p>Hanya data {periodLabel}. Pilih Week lain untuk melihat penilaian mingguan sebelumnya.</p></div><div className="mpen-table-actions"><label className="mpen-search"><Icon name="search" size={17}/><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama peserta, site, atau penilaian..."/></label>{activeTab === "posttest" && <><button type="button" className="mpen-export" onClick={() => exportPostTestMatrix("excel")} disabled={loading || !data}>Excel Matriks</button><button type="button" className="mpen-export" onClick={() => exportPostTestMatrix("pdf")} disabled={loading || !data}>PDF Matriks</button></>}<button type="button" className="mpen-export" onClick={exportCsv} disabled={loading || !filteredRows.length}><Icon name="download" size={16}/> Ekspor</button></div></div>
             <div className="mpen-filters">
               <label><span>Status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Semua Status</option><option value="verified">Terverifikasi</option><option value="pending">Menunggu</option><option value="other">Perlu Pemeriksaan</option><option value="not_started">Belum Mengikuti</option></select></label>
               <label><span>Site / Posisi</span><select value={siteFilter} onChange={(event) => setSiteFilter(event.target.value)}><option value="all">Semua Site</option>{sites.map((site) => <option key={site} value={site}>{site}</option>)}</select></label>
