@@ -6411,7 +6411,7 @@ html[data-theme="dark"] .dp-app {
     .dp-mobile-bar .dp-mobile-trigger { display:grid; place-items:center; width:44px; height:44px; background:transparent; border:0; color:white; }
     .dp-layout { min-height:calc(100dvh - 68px); }
     .dp-app .dp-sidebar,html[data-theme="dark"] .dp-app .dp-sidebar { position:fixed; inset:0 auto 0 0; height:100dvh; width:min(70vw,320px); overflow-y:auto; overscroll-behavior:contain; transform:translateX(-105%); transition:transform .2s ease; z-index:55; background:#082e29 !important; }
-    .dp-app .dp-sidebar.open { transform:translateX(0); }
+    .dp-app .dp-sidebar.open, html[data-theme="dark"] .dp-app .dp-sidebar.open { transform:translateX(0); }
     .dp-app .dp-overlay { display:block; position:fixed; inset:0; width:100%; z-index:54; background:#001b1799; border:0; }
     .dp-app .final-header { position:static; flex-wrap:wrap; }
     .dp-app .dp-main { padding:12px; }
