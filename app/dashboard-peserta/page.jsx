@@ -3822,6 +3822,7 @@ export default function DashboardPeserta() {
     <div className="dp-app">
       <style>{dashboardCSS}</style>
 
+      <div className="dp-mobile-bar dp-no-print"><strong>OJT <span>MineTrack</span></strong><button type="button" className="dp-mobile-trigger" onClick={()=>setMobileMenu(v=>!v)} aria-label="Menu navigasi" aria-expanded={mobileMenu}><Icon name={mobileMenu?"close":"menu"}/></button></div>
       <div className="dp-layout">
         <aside
           className={`dp-sidebar ${
@@ -3893,7 +3894,7 @@ export default function DashboardPeserta() {
               {inputError}
             </div>
           )}
-          <header className="final-header dp-no-print"><div className="final-header-title"><button type="button" className="dp-mobile-trigger" onClick={()=>setMobileMenu(v=>!v)} aria-label="Menu navigasi" aria-expanded={mobileMenu}><Icon name={mobileMenu?"close":"menu"}/></button><Icon name={MENUS.find(m=>m.id===page)?.icon||"chart"} size={28}/><div><h1>{PAGE_TITLES[page]}</h1><small>Emergency Response Group · PT Berau Coal</small></div></div><div className="final-header-right"><button
+          <header className="final-header dp-no-print"><div className="final-header-title"><Icon name={MENUS.find(m=>m.id===page)?.icon||"chart"} size={28}/><div><h1>{PAGE_TITLES[page]}</h1><small>Emergency Response Group · PT Berau Coal</small></div></div><div className="final-header-right"><button
                 type="button"
                 className="dp-small-button dp-header-refresh" aria-label="Refresh data" title="Refresh data"
                 disabled={
@@ -6387,5 +6388,33 @@ html[data-theme="dark"] .dp-app {
 .dp-app .final-header,.dp-app .dp-footer {background:var(--dp-glass-header);border:1px solid var(--dp-border);border-radius:12px;padding:14px 16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
 .dp-app .dp-sidebar,html[data-theme="dark"] .dp-app .dp-sidebar {background-color:#082e29;}
 @media(max-width:700px){.dp-app{background-attachment:scroll;background-size:cover;background-position:center top;}.dp-app .final-header{padding:9px 8px;}.dp-app .dp-panel,.dp-app .new-kpi,.dp-app .credential-metrics article,.dp-app .credential-tabs{backdrop-filter:none;-webkit-backdrop-filter:none;}}
+}
+
+/* Shared ERG canvas and responsive navigation, screen only. */
+.dp-mobile-bar { display:none; }
+@media screen {
+  .dp-app { position:relative; isolation:isolate; background:transparent !important; min-height:100dvh; }
+  .dp-app::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:linear-gradient(rgba(242,247,245,.82),rgba(242,247,245,.82)),url("/background-erg.png.PNG") center / cover no-repeat; }
+  html[data-theme="dark"] .dp-app::before { background:linear-gradient(rgba(5,32,28,.74),rgba(5,32,28,.74)),url("/background-erg.png.PNG") center / cover no-repeat; }
+  .dp-app .dp-sidebar,html[data-theme="dark"] .dp-app .dp-sidebar { background:rgba(5,42,36,.88) !important; }
+  html[data-theme="dark"] .dp-app .dp-sidebar { background:rgba(5,42,36,.38) !important; }
+  .dp-app .dp-hero { background:rgba(5,42,35,.88) !important; }
+  html[data-theme="dark"] .dp-app .dp-hero { background:rgba(5,42,35,.35) !important; }
+  .dp-app .final-header,.dp-app .dp-footer { background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; }
+  @media (orientation:portrait) and (max-width:1200px) {
+    .dp-app::before { background-position:42% center; }
+    .dp-app .dp-sidebar,html[data-theme="dark"] .dp-app .dp-sidebar { background:linear-gradient(180deg,rgba(5,42,36,.98),rgba(5,42,36,.94) 55%,rgba(5,42,36,.68)) !important; }
+  }
+  @media (max-width:760px) {
+    .dp-mobile-bar { display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:53; background:#08382f; color:white; padding:12px 16px; min-height:56px; }
+    .dp-mobile-bar strong { font-size:20px; } .dp-mobile-bar strong span { color:#56e6a1; }
+    .dp-mobile-bar .dp-mobile-trigger { display:grid; place-items:center; width:44px; height:44px; background:transparent; border:0; color:white; }
+    .dp-layout { min-height:calc(100dvh - 68px); }
+    .dp-app .dp-sidebar,html[data-theme="dark"] .dp-app .dp-sidebar { position:fixed; inset:0 auto 0 0; height:100dvh; width:min(70vw,320px); overflow-y:auto; overscroll-behavior:contain; transform:translateX(-105%); transition:transform .2s ease; z-index:55; background:#082e29 !important; }
+    .dp-app .dp-sidebar.open { transform:translateX(0); }
+    .dp-app .dp-overlay { display:block; position:fixed; inset:0; width:100%; z-index:54; background:#001b1799; border:0; }
+    .dp-app .final-header { position:static; flex-wrap:wrap; }
+    .dp-app .dp-main { padding:12px; }
+  }
 }
 `;
