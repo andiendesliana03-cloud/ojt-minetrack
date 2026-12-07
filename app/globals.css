@@ -44,3 +44,23 @@
     background-attachment: scroll !important;
   }
 }
+
+/* Dashboard Admin/Mentor: satu gambar pada area utama. */
+@media screen {
+  html body .mt-shell {
+    background: var(--mt-bg) !important;
+  }
+  html body .mt-shell > .mt-main {
+    background: linear-gradient(var(--erg-overlay),var(--erg-overlay)), var(--erg-image) center center / cover no-repeat fixed !important;
+  }
+  html body .mt-shell > .mt-main > header.mt-hero {
+    background: transparent !important;
+    background-image: none !important;
+  }
+  html[data-theme="light"] body .mt-shell > .mt-main > header.mt-hero {
+    background-color: rgba(5,42,35,.78) !important;
+  }
+  html body .mt-shell > .mt-main .mt-content {
+    background: transparent !important;
+  }
+}
