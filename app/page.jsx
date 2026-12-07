@@ -4761,4 +4761,20 @@ html[data-theme="dark"] .mt-status-active {
 .mt-dialog {width:min(100%,440px);max-height:85vh;overflow:auto;background:#fff;color:#153b32;border:1px solid #47756a;border-radius:18px;padding:24px;box-shadow:0 16px 60px #0005;}
 html[data-theme="dark"] .mt-dialog {background:#10352f;color:#e5f5ed;}
 .mt-dialog h2 {margin:0 0 12px;font-size:22px;}.mt-dialog p {line-height:1.6;}.mt-dialog dt {font-size:12px;opacity:.75;margin-top:12px;}.mt-dialog dd {margin:4px 0;overflow-wrap:anywhere;}.mt-dialog button {background:#00865b;color:white;border:1px solid #56b998;border-radius:9px;padding:10px 18px;cursor:pointer;font:inherit;}.mt-dialog-actions {display:flex;gap:10px;justify-content:flex-end;}
+
+/* Portrait only: keep desktop canvas unchanged. */
+@media screen and (orientation: portrait) and (max-width: 1200px) {
+  html:has(body .mt-shell)::before {
+    background-position: 42% center;
+  }
+  html body .mt-shell.mt-shell .mt-sidebar,
+  html[data-theme="dark"] body .mt-shell.mt-shell .mt-sidebar {
+    background: linear-gradient(180deg, rgba(5,42,36,.98) 0%, rgba(5,42,36,.94) 55%, rgba(5,42,36,.68) 100%) !important;
+    bottom: 0;
+    min-height: 0;
+  }
+  html:has(body .mt-shell) {
+    background: #092d28 !important;
+  }
+}
 `;
