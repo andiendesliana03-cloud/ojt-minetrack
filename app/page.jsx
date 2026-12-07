@@ -4704,31 +4704,38 @@ html[data-theme="dark"] .mt-status-active {
 }
 
 
-/* Background ERG bersama: satu gambar dan satu overlay untuk seluruh viewport. */
+/* One fixed image on the root canvas; no duplicated image on panels. */
 @media screen {
-  .mt-shell {
-    background: transparent;
+  html:has(body .mt-shell) {
+    background: #092d28 !important;
   }
-  .mt-shell::before {
+  html:has(body .mt-shell)::before {
     content: "";
     position: fixed;
     inset: 0;
-    z-index: -1;
     pointer-events: none;
-    background: linear-gradient(rgba(242,247,245,.84),rgba(242,247,245,.84)), url("/background-erg.png.PNG") center / cover no-repeat;
-    background-size: cover;
+    z-index: 0;
+    background: linear-gradient(rgba(242,247,245,.82),rgba(242,247,245,.82)), url("/background-erg.png.PNG") center / cover no-repeat;
   }
-  html[data-theme="dark"] .mt-shell::before {
-    background-image: linear-gradient(rgba(8,32,29,.78),rgba(8,32,29,.78)), url("/background-erg.png.PNG");
+  html[data-theme="dark"]:has(body .mt-shell)::before {
+    background: linear-gradient(rgba(5,32,28,.74),rgba(5,32,28,.74)), url("/background-erg.png.PNG") center / cover no-repeat;
   }
-  .mt-main, html[data-theme="dark"] .mt-main { background: transparent; }
-  .mt-hero { background-image: none !important; background-color: rgba(5,56,45,.76); }
-  .mt-sidebar, html[data-theme="dark"] .mt-sidebar {
-    background: rgba(5,42,36,.86);
+  html:has(body .mt-shell) body { background: transparent !important; }
+  html body .mt-shell.mt-shell {
+    position: relative;
+    z-index: 1;
+    background: transparent !important;
   }
-  html[data-theme="dark"] .mt-sidebar { background: transparent; }
+  html body .mt-shell.mt-shell::before { content: none !important; }
+  html body .mt-shell.mt-shell > .mt-main,
+  html body .mt-shell.mt-shell .mt-content,
+  html body .mt-shell.mt-shell .mt-footer { background: transparent !important; }
+  html body .mt-shell.mt-shell > .mt-main > header.mt-hero { background: rgba(5,42,35,.35) !important; }
+  html[data-theme="light"] body .mt-shell.mt-shell > .mt-main > header.mt-hero { background: rgba(5,42,35,.88) !important; }
+  html body .mt-shell.mt-shell .mt-sidebar { background: rgba(5,42,36,.88) !important; }
+  html[data-theme="dark"] body .mt-shell.mt-shell .mt-sidebar { background: rgba(5,42,36,.38) !important; }
   @media (max-width: 760px) {
-    html[data-theme="dark"] .mt-sidebar { background: rgba(5,42,36,.96); }
+    html body .mt-shell.mt-shell .mt-sidebar { background: rgba(5,42,36,.96) !important; }
   }
 }
 .mt-sidebar, html[data-theme="dark"] .mt-sidebar {
