@@ -1,0 +1,46 @@
+/* OJT MineTrack — Global Theme ERG (screen only) */
+@media screen {
+  :root {
+    --erg-image: url('/background-erg.png.PNG');
+    --erg-overlay: rgba(242,247,245,.78);
+    --erg-glass: rgba(255,255,255,.90);
+    --erg-hero: rgba(5,42,35,.78);
+  }
+  :root[data-theme="dark"] {
+    --erg-overlay: rgba(5,25,23,.70);
+    --erg-glass: rgba(16,43,38,.90);
+    --erg-hero: rgba(5,32,28,.42);
+  }
+  html :is(.mt-shell,.mp-root,.mpen-root,.vk-root,.mon-app,.ap-app,.amr-root,.dp-app) {
+    background-image: linear-gradient(var(--erg-overlay),var(--erg-overlay)),var(--erg-image) !important;
+    background-position: center center !important;
+    background-size: cover !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+  }
+  html :is(.mt-shell,.mp-root,.mpen-root,.vk-root,.dp-app) :is(.mt-main,.mp-main,.mpen-main,.vk-main,.dp-main,.mt-content,.mp-shell,.mpen-shell,.vk-layout,.dp-layout) {
+    background: transparent !important;
+  }
+  /* Header yang sebelumnya memiliki gambar tersendiri. */
+  html :is(.mt-shell .mt-hero,.mon-app .mon-hero,.ap-app .ap-hero,.dp-app .dp-hero) {
+    background: var(--erg-hero) !important;
+  }
+  html :is(.mp-root .mp-hero,.mpen-root .mpen-page-head,.vk-root .vk-page-head,.amr-root .amr-heading,.dp-app .final-header) {
+    background: var(--erg-glass) !important;
+  }
+  /* Panel utama; tidak mengubah tabel, input, modal, atau ukuran layout. */
+  html :is(.mt-shell .mt-panel,.mp-root .mp-stat,.mp-root .mp-card,.mpen-root .mpen-stat,.mpen-root .mpen-week-panel,.mpen-root .mpen-progress-panel,.mpen-root .mpen-table-panel,.vk-root .vk-summary-card,.vk-root .vk-panel,.mon-app .mon-card,.ap-app .ap-card,.amr-root .amr-panel,.amr-root .amr-card,.dp-app .dp-panel,.dp-app .new-kpi,.dp-app .credential-metrics article,.dp-app .credential-tabs) {
+    background: var(--erg-glass) !important;
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+  }
+  /* Sidebar: foto ERG yang sama dalam kedua mode. */
+  html :is(.mt-shell .mt-sidebar,.mp-root .mt-sidebar,.mpen-root .mpen-sidebar,.vk-root .vkerg-sidebar,.vk-root .mt-sidebar,.mon-app .vkerg-sidebar,.ap-app .vkerg-sidebar,.amr-root .vkerg-sidebar,.dp-app .dp-sidebar) {
+    background-color: #092d28 !important;
+    background-image: linear-gradient(180deg,#092d28 0%,#092d28 45%,rgba(9,45,40,.94) 63%,rgba(4,35,30,.48) 100%),var(--erg-image) !important;
+    background-position: center,center bottom !important;
+    background-size: cover,auto 100% !important;
+    background-repeat: no-repeat !important;
+    background-attachment: scroll !important;
+  }
+}
