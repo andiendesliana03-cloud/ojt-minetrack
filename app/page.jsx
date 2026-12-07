@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
 
 // =====================================================
@@ -639,9 +639,6 @@ function Progress({ value }) {
 
 export default function MentorDashboard() {
   const router = useRouter();
-  const pathname = usePathname();
-  const schedulePage = pathname === "/mentor/jadwal-kegiatan";
-  const participantsPage = pathname === "/mentor/peserta-ojt";
   const mounted = useRef(false);
 
   const [theme, setTheme] = useState("light");
@@ -653,15 +650,15 @@ export default function MentorDashboard() {
   const [practices, setPractices] = useState([]);
   const [samapta, setSamapta] = useState([]);
   const [simper, setSimper] = useState([]);
+  const [credentials, setCredentials] = useState([]);
+  const [credentialError, setCredentialError] = useState("");
 
   const [selectedWeek, setSelectedWeek] = useState(1);
   const [siteFilter, setSiteFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [calendarOpen, setCalendarOpen] = useState(schedulePage);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [sidebarHint, setSidebarHint] = useState("");
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [maintenanceConfirm, setMaintenanceConfirm] = useState(false);
 
   const [access, setAccess] = useState("checking");
   const [maintenance, setMaintenance] = useState(null);
@@ -670,12 +667,6 @@ export default function MentorDashboard() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!profileOpen && !maintenanceConfirm) return;
-    const close = e => { if (e.key === "Escape") { setProfileOpen(false); setMaintenanceConfirm(false); } };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [profileOpen, maintenanceConfirm]);
   const isAdmin = clean(account?.role) === "admin";
   const currentWeek = GLOBAL_WEEKS[selectedWeek - 1];
 
@@ -750,7 +741,7 @@ export default function MentorDashboard() {
   async function toggleMaintenance() {
     if (!isAdmin || access !== "allowed" || maintenanceSaving || typeof maintenance !== "boolean") return;
     const next = !maintenance;
-    setMaintenanceConfirm(false);
+    if (!window.confirm(next ? "Aktifkan Maintenance Mode? Akses non-Admin dapat dibatasi." : "Nonaktifkan Maintenance Mode?")) return;
     setMaintenanceSaving(true);
     setError("");
     try {
@@ -767,7 +758,6 @@ export default function MentorDashboard() {
       setMaintenance(await maintenanceStatus());
     } catch (err) {
       setError(`Maintenance Mode: ${err?.message || "Gagal menyimpan pengaturan."}`);
-      window.requestAnimationFrame(() => document.querySelector(".mt-error")?.scrollIntoView({block:"center",behavior:"smooth"}));
       try { setMaintenance(await maintenanceStatus()); } catch { setMaintenance(null); }
     } finally {
       setMaintenanceSaving(false);
@@ -777,6 +767,26 @@ export default function MentorDashboard() {
   // ===================================================
   // FETCH DATA DARI SUPABASE
   // ===================================================
+
+  async function fetchCredentials(ids) {
+    const rows = [];
+    for (const table of ["participant_licenses", "participant_competencies"]) {
+      for (let i = 0; i < ids.length; i += 100) {
+        let cursor = null;
+        while (true) {
+          let query = supabase.from(table).select("id,program_id,participant_id,verification_status,expired_date").in("program_id", ids.slice(i,i+100)).neq("participant_id", SIMULATION_USER_ID).order("id").limit(500);
+          if (cursor) query = query.gt("id", cursor);
+          const {data,error} = await query;
+          if (error) throw error;
+          const batch = data || [];
+          rows.push(...batch.map(row => ({...row, kind: table === "participant_licenses" ? "license" : "competency"})));
+          if (batch.length < 500) break;
+          cursor = batch[batch.length-1].id;
+        }
+      }
+    }
+    return rows;
+  }
 
   async function fetchAll() {
     const [programRes, typeRes] = await Promise.all([
@@ -907,7 +917,11 @@ export default function MentorDashboard() {
       }
     });
 
+    let credentials = [], credentialError = "";
+    try { credentials = await fetchCredentials(ids); }
+    catch (err) { credentialError = err?.message || "Gagal memuat lisensi dan kompetensi."; }
     return {
+      credentials, credentialError,
       programs: activePrograms,
       types: typeList,
       achievements: results[0].data || [],
@@ -935,6 +949,8 @@ export default function MentorDashboard() {
     setPractices(data.practices || []);
     setSamapta(data.samapta || []);
     setSimper(data.simper || []);
+    setCredentials(data.credentials || []);
+    setCredentialError(data.credentialError || "");
   }
 
   // =====================================================
@@ -1013,7 +1029,7 @@ export default function MentorDashboard() {
           return;
         }
 
-        const data = schedulePage ? {} : await fetchAll();
+        const data = await fetchAll();
 
         if (!active) return;
 
@@ -1129,7 +1145,7 @@ export default function MentorDashboard() {
         return;
       }
 
-      const data = schedulePage ? {} : await fetchAll();
+      const data = await fetchAll();
 
       if (mounted.current) applyData(data);
     } catch (err) {
@@ -1479,6 +1495,20 @@ export default function MentorDashboard() {
     );
   }, [selectedWeek]);
 
+  const credentialStats = useMemo(() => {
+    const today = parseDate(todayWITA());
+    const approved = credentials.filter(row => row.verification_status === "approved");
+    const days = row => { const expiry = parseDate(row.expired_date); return expiry ? (expiry - today) / 86400000 : Infinity; };
+    return [
+      {label:"Total Lisensi", value:credentials.filter(row => row.kind === "license").length, icon:"file"},
+      {label:"Total Kompetensi", value:credentials.filter(row => row.kind === "competency").length, icon:"shield"},
+      {label:"Menunggu Verifikasi", value:credentials.filter(row => row.verification_status === "pending").length, icon:"calendar", tone:"gold"},
+      {label:"Terverifikasi", value:approved.length, icon:"check"},
+      {label:"Mendekati Expired", value:approved.filter(row => days(row)>=0 && days(row)<=30).length, icon:"calendar", tone:"gold"},
+      {label:"Sudah Expired", value:approved.filter(row => days(row)<0).length, icon:"warning", tone:"red"},
+    ];
+  }, [credentials]);
+
   const accountName =
     account?.full_name ||
     (isAdmin ? "Administrator" : "Mentor OJT");
@@ -1575,18 +1605,6 @@ export default function MentorDashboard() {
     <div className="mt-shell">
       <style>{dashboardCSS}</style>
 
-      {profileOpen && <div className="mt-dialog-backdrop" onClick={() => setProfileOpen(false)}>
-        <section className="mt-dialog" role="dialog" aria-modal="true" aria-label="Profil Akun" onClick={e => e.stopPropagation()}>
-          <h2>Profil Akun</h2><p>{accountRole}</p>
-          <dl><dt>Nama</dt><dd>{accountName}</dd><dt>Email</dt><dd>{account?.email || "—"}</dd><dt>Departemen</dt><dd>{account?.department || "—"}</dd><dt>Hak akses</dt><dd>{accountRole}</dd></dl>
-          <button type="button" autoFocus onClick={() => setProfileOpen(false)}>Tutup</button>
-        </section></div>}
-      {isAdmin && maintenanceConfirm && <div className="mt-dialog-backdrop" onClick={() => setMaintenanceConfirm(false)}>
-        <section className="mt-dialog" role="dialog" aria-modal="true" aria-label="Konfirmasi Maintenance" onClick={e => e.stopPropagation()}>
-          <h2>{maintenance ? "Nonaktifkan" : "Aktifkan"} Maintenance?</h2>
-          <p>{maintenance ? "Akses normal akan dibuka kembali." : "Akses Mentor dan Peserta dapat dibatasi. Admin dan akun simulasi tetap memiliki akses sesuai kebijakan sistem."}</p>
-          <div className="mt-dialog-actions"><button type="button" autoFocus onClick={() => setMaintenanceConfirm(false)}>Batal</button><button type="button" disabled={maintenanceSaving || typeof maintenance !== "boolean"} onClick={toggleMaintenance}>Konfirmasi</button></div>
-        </section></div>}
       {/* OVERLAY MOBILE */}
 
       {menuOpen && (
@@ -1621,31 +1639,19 @@ export default function MentorDashboard() {
 
           <nav className="mt-sidebar-nav" aria-label="Navigasi Mentor dan Admin">
             <div className="mt-sidebar-group">
-              <div className="mt-menu-label">UTAMA</div>
+              <div className="mt-menu-label">MENU UTAMA</div>
               <button
                 type="button"
-                className={`mt-nav ${schedulePage || participantsPage ? "" : "active"}`}
-                aria-current={schedulePage || participantsPage ? undefined : "page"}
+                className="mt-nav active"
+                aria-current="page"
                 onClick={() => {
                   setSidebarHint("");
-                  navigate("/");
+                  scrollToSection("dashboard-utama");
                 }}
               >
                 <Icon name="home" size={19} />
                 <span>Dashboard {isAdmin ? "Admin" : "Mentor"}</span>
               </button>
-              <button
-                type="button"
-                className={`mt-nav ${schedulePage ? "active" : ""}`}
-                aria-current={schedulePage ? "page" : undefined}
-                onClick={() => navigate("/mentor/jadwal-kegiatan")}
-              >
-                <Icon name="calendar" size={19} />
-                <span>Jadwal Kegiatan Mingguan</span>
-              </button>
-            </div>
-            <div className="mt-sidebar-group">
-              <div className="mt-menu-label">MONITORING OJT</div>
               <button
                 type="button"
                 className="mt-nav"
@@ -1662,10 +1668,6 @@ export default function MentorDashboard() {
                 <Icon name="clipboard" size={19} />
                 <span>Monitoring Penilaian</span>
               </button>
-              <button type="button" className="mt-nav" onClick={() => navigate("/mentor/monitoring-lisensi-kompetensi")}><Icon name="shield" size={19}/><span>Monitoring Lisensi &amp; Kompetensi</span></button>
-            </div>
-            <div className="mt-sidebar-group">
-              <div className="mt-menu-label">VERIFIKASI</div>
               <button
                 type="button"
                 className="mt-nav"
@@ -1682,14 +1684,28 @@ export default function MentorDashboard() {
                 <Icon name="shield" size={19} />
                 <span>Verifikasi Lisensi &amp; Kompetensi</span>
               </button>
+              <button
+                type="button"
+                className="mt-nav"
+                onClick={() => {
+                  setSidebarHint("");
+                  openCalendar();
+                }}
+              >
+                <Icon name="calendar" size={19} />
+                <span>Jadwal Kegiatan Mingguan</span>
+              </button>
             </div>
+
             <div className="mt-sidebar-group">
               <div className="mt-menu-label">MANAJEMEN PESERTA</div>
               <button
                 type="button"
-                className={`mt-nav ${participantsPage ? "active" : ""}`}
-                aria-current={participantsPage ? "page" : undefined}
-                onClick={() => navigate("/mentor/peserta-ojt")}
+                className="mt-nav"
+                onClick={() => {
+                  setSidebarHint("");
+                  scrollToSection("daftar-peserta");
+                }}
               >
                 <Icon name="users" size={19} />
                 <span>Peserta OJT</span>
@@ -1711,7 +1727,7 @@ export default function MentorDashboard() {
                 <span>Persetujuan Peserta</span>
               </button>
               {isAdmin && (
-<button
+                <button
                   type="button"
                   className="mt-nav"
                   onClick={() => navigate("/admin/persetujuan-mentor")}
@@ -1721,25 +1737,22 @@ export default function MentorDashboard() {
                 </button>
               )}
             </div>
+
           </nav>
         </div>
 
         <div className="mt-sidebar-bottom">
-          <div className="mt-menu-label">PENGATURAN AKUN</div>
-          <button type="button" className="mt-sidebar-user" onClick={() => { setMenuOpen(false); setProfileOpen(true); }}>
-            <Icon name="user" size={19} />
-            <div><strong>Profil Akun</strong><small>{accountName} · {accountRole}</small></div>
-          </button>
-          <button type="button" className="mt-nav" onClick={toggleTheme}>
-            <Icon name={theme === "dark" ? "sun" : "moon"} size={19} />
-            <span>{theme === "dark" ? "Mode Terang" : "Mode Gelap"}</span>
-          </button>
-          {isAdmin && <button type="button" className="mt-nav" onClick={() => { setMenuOpen(false); setMaintenanceConfirm(true); }}
-            disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
-            aria-pressed={maintenance === true}>
-            <Icon name="tools" size={19} />
-            <span>{maintenanceSaving ? "Menyimpan..." : maintenance === true ? "Maintenance: ON" : maintenance === false ? "Maintenance: OFF" : "Maintenance: —"}</span>
-          </button>}
+          <div className="mt-sidebar-user">
+            <div className="mt-avatar">
+              {initials(accountName)}
+            </div>
+
+            <div>
+              <strong>{accountName}</strong>
+              <small>{accountRole} · Profil Akun</small>
+            </div>
+          </div>
+
           <button
             type="button"
             className="mt-nav"
@@ -1767,8 +1780,8 @@ export default function MentorDashboard() {
                 : "Keluar Akun"}
             </span>
           </button>
+          <div className="mt-erg-sign"><strong>ERG</strong><span>Emergency<br />Response Group</span></div>
         </div>
-        <div className="mt-erg-footer"><strong>ERG</strong><span>Emergency Response Group<br />PT Berau Coal</span></div>
       </aside>
 
       {/* =================================================
@@ -1795,6 +1808,7 @@ export default function MentorDashboard() {
           </button>
         </div>
 
+        <div className="mt-role-header"><h1>Dashboard {isAdmin ? "Admin" : "Mentor"}</h1><div className="mt-role-account"><span className="mt-avatar">{initials(accountName)}</span><div><strong>{accountName}</strong><small>{accountRole}</small></div></div></div>
         {/* HERO */}
 
         <header
@@ -1809,8 +1823,7 @@ export default function MentorDashboard() {
             </small>
 
             <h1>
-              {participantsPage ? "Peserta OJT" : schedulePage ? "Jadwal Kegiatan Mingguan OJT" : `Dashboard ${isAdmin ? "Admin" : "Mentor"} OJT`}{" "}
-              <span>MineTrack</span>
+              Selamat Datang, <span>{isAdmin ? "Admin" : "Mentor"}</span>
             </h1>
 
             <p>
@@ -1836,16 +1849,6 @@ export default function MentorDashboard() {
             </div>
           </div>
 
-          <button type="button" className="mt-hero-user" onClick={() => setProfileOpen(true)} aria-label="Buka profil akun">
-            <span className="mt-avatar">
-              {initials(accountName)}
-            </span>
-
-            <div>
-              <strong>{accountName}</strong>
-              <small>{accountRole}</small>
-            </div>
-          </button>
         </header>
 
         {/* =================================================
@@ -1856,16 +1859,17 @@ export default function MentorDashboard() {
           <div className="mt-toolbar">
             <div className="mt-toolbar-copy">
               <small>PROGRAM OJT 2026–2027</small>
-              <h2>{participantsPage ? "Daftar Peserta OJT" : schedulePage ? "Kalender Global OJT" : "Monitoring Program OJT"}</h2>
+              <h2>Monitoring Program OJT</h2>
               <p>
-                {participantsPage ? "Daftar peserta aktif dan perkembangan berdasarkan minggu program OJT." : schedulePage ? "Jadwal Post-Test dan Praktik berdasarkan minggu program OJT." : "Jadwal mingguan, target, dan perkembangan seluruh peserta OJT."}
+                Jadwal mingguan, target, dan perkembangan
+                seluruh peserta OJT.
               </p>
             </div>
 
             <div className="mt-toolbar-actions">
               {isAdmin && (
                 <button type="button" className="mt-theme-button"
-                  onClick={() => { setMenuOpen(false); setMaintenanceConfirm(true); }}
+                  onClick={toggleMaintenance}
                   disabled={maintenanceSaving || refreshing || typeof maintenance !== "boolean"}
                   aria-pressed={maintenance === true}
                   title="Pengaturan Maintenance Mode khusus Administrator">
@@ -1912,7 +1916,7 @@ export default function MentorDashboard() {
                 </select>
               </label>
 
-              {!schedulePage && <label className="mt-select-control">
+              <label className="mt-select-control">
                 <Icon name="compass" size={17} />
 
                 <select
@@ -1935,7 +1939,7 @@ export default function MentorDashboard() {
                     </option>
                   ))}
                 </select>
-              </label>}
+              </label>
 
               <button
                 type="button"
@@ -1965,7 +1969,15 @@ export default function MentorDashboard() {
               KANAN: TARGET MINGGUAN
           ================================================= */}
 
-          {!participantsPage && <div className="mt-main-grid" style={schedulePage ? {gridTemplateColumns:"minmax(0,1fr)"} : undefined}>
+          <div className="mt-credential-layout">
+            <section className="mt-panel mt-credential-panel">
+              <div className="mt-panel-heading"><div className="mt-heading-with-icon"><span className="mt-heading-icon"><Icon name="shield" size={24}/></span><div><h2>Monitoring Lisensi &amp; Kompetensi</h2><small>{isAdmin ? "Seluruh peserta aktif" : "Peserta aktif dalam hak akses Anda"} · Data resmi</small></div></div></div>
+              {credentialError ? <p role="alert">Data belum tersedia: {credentialError}</p> : <div className="mt-credential-grid">{credentialStats.map(item => <div key={item.label} className={`mt-credential-stat ${item.tone || ""}`}><Icon name={item.icon} size={26}/><div><small>{item.label}</small><strong>{item.value}</strong></div></div>)}</div>}
+              <button type="button" className="mt-credential-action" onClick={() => navigate("/mentor/verifikasi-lisensi-kompetensi")}>Lihat Monitoring &amp; Verifikasi <Icon name="right"/></button>
+            </section>
+            <section className="mt-panel mt-credential-panel"><h2>Notifikasi &amp; Pengingat</h2><p>Ringkasan dokumen peserta aktif</p>{credentialError ? <p>Ringkasan belum tersedia.</p> : [credentialStats[2],credentialStats[4],credentialStats[5]].map(item => <button type="button" key={item.label} className="mt-credential-reminder" onClick={() => navigate("/mentor/verifikasi-lisensi-kompetensi")}><Icon name={item.icon}/><span>{item.label}</span><strong>{item.value}</strong><Icon name="right" size={16}/></button>)}<small>Masa berlaku: dokumen terverifikasi, H-30 hingga hari expired.</small></section>
+          </div>
+          <div className="mt-main-grid">
             {/* JADWAL KEGIATAN */}
 
             <section
@@ -1980,7 +1992,7 @@ export default function MentorDashboard() {
 
                   <div>
                     <h2>
-                      {schedulePage ? "Jadwal Kegiatan Mingguan" : "Jadwal Kegiatan Minggu Ini"}
+                      Jadwal Kegiatan Minggu Ini
                     </h2>
                     <small>
                       {formatPeriod(
@@ -2189,7 +2201,7 @@ export default function MentorDashboard() {
 
             {/* TARGET MINGGUAN */}
 
-            {!schedulePage && <section
+            <section
               className="mt-panel mt-target-panel"
               id="target-mingguan"
             >
@@ -2290,15 +2302,15 @@ export default function MentorDashboard() {
                 yang dihitung. Persentase setiap
                 kategori maksimal 100% per peserta.
               </p>
-            </section>}
-          </div>}
+            </section>
+          </div>
 
           {/* =================================================
               BARIS KEDUA
               DAFTAR PESERTA OJT
           ================================================= */}
 
-          {!schedulePage && <section
+          <section
             className="mt-panel mt-participant-panel"
             id="daftar-peserta"
           >
@@ -2538,7 +2550,7 @@ export default function MentorDashboard() {
               </strong>{" "}
               peserta OJT aktif.
             </div>
-          </section>}
+          </section>
 
           <footer className="mt-footer">
             OJT MineTrack v2.0 · Emergency
@@ -4699,32 +4711,25 @@ html[data-theme="dark"] .mt-status-active {
 }
 
 
-/* Sidebar ERG — aset bawaan, tanpa perubahan background utama */
-.mt-sidebar, html[data-theme="dark"] .mt-sidebar {
-  background-color:#092d28;
-  background-image:linear-gradient(180deg,#092d28 0%,#092d28 48%,rgba(9,45,40,.94) 65%,rgba(4,35,30,.48) 100%),url("/background-erg.png.PNG");
-  background-position:center,bottom center;
-  background-size:cover,auto 46%; background-repeat:no-repeat;
-  justify-content:flex-start; scrollbar-width:thin;
-}
-.mt-sidebar-nav {gap:6px;}
-.mt-sidebar-group {gap:2px;padding:8px 0 10px;}
-.mt-sidebar-group .mt-menu-label,.mt-sidebar-bottom .mt-menu-label {color:#e5c46c;font-size:10px;letter-spacing:1.2px;}
-.mt-sidebar .mt-nav {min-height:40px;padding:8px 10px;font-size:12px;line-height:1.4;gap:10px;}
-.mt-sidebar .mt-nav.active {background:linear-gradient(100deg,#008954,#00a76a);}
-.mt-sidebar .mt-nav:focus-visible {outline:2px solid #f4cc57;outline-offset:-2px;}
-.mt-sidebar-bottom {margin-top:8px;padding-top:8px;}
-.mt-sidebar-user {padding:8px 10px;margin-bottom:3px;background:transparent;border:0;}
-.mt-sidebar-user svg {flex-shrink:0;}
-.mt-erg-footer {margin-top:auto;padding:42px 8px 12px;display:flex;align-items:center;gap:10px;color:white;}
-.mt-erg-footer strong {font-size:29px;font-style:italic;color:#f4cc57;}
-.mt-erg-footer span {font-size:10px;line-height:1.5;border-left:1px solid #ffffff55;padding-left:10px;}
+.mt-role-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 24px;border-bottom:1px solid var(--mt-border)}
+.mt-role-header h1{font-size:24px;margin:0}.mt-role-account{display:flex;align-items:center;gap:10px}.mt-role-account small,.mt-role-account strong{display:block}.mt-role-account small{color:var(--mt-muted)}
+.mt-sidebar,html[data-theme="dark"] .mt-sidebar{background:linear-gradient(180deg,#082d28 0%,#082d28 55%,rgba(4,36,30,.88) 75%,rgba(4,36,30,.55) 100%),url("/background-erg.png.PNG") center bottom/auto 48% no-repeat,#082d28}
+.mt-brand{text-align:center}.mt-brand-title span{color:#f4cc57}.mt-erg-sign{display:flex;align-items:center;gap:12px;padding:18px 8px 5px;color:white}.mt-erg-sign strong{font-size:30px;font-style:italic;color:#f4cc57}.mt-erg-sign span{font-size:10px;line-height:1.3}
+.mt-credential-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-bottom:16px}.mt-credential-panel{padding:20px;min-width:0}.mt-credential-panel h2{margin:0;font-size:19px}.mt-credential-panel p{color:var(--mt-muted)}.mt-credential-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.mt-credential-stat{display:flex;align-items:center;gap:10px;border:1px solid var(--mt-border);background:var(--mt-surface-alt);border-radius:12px;padding:14px;color:var(--mt-green)}.mt-credential-stat svg{flex-shrink:0}.mt-credential-stat small{display:block;color:var(--mt-text);font-size:11px}.mt-credential-stat strong{display:block;font-size:26px}.mt-credential-stat.gold{color:#b18419}.mt-credential-stat.red{color:#d94d4d}html[data-theme="dark"] .mt-credential-stat.gold{color:#f4cc57}html[data-theme="dark"] .mt-credential-stat.red{color:#ff7979}.mt-credential-action{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:9px;padding:13px;background:#008e55;color:white;font-weight:700}.mt-credential-reminder{display:flex;align-items:center;gap:9px;width:100%;text-align:left;margin:10px 0;padding:12px;border:1px solid var(--mt-border);border-radius:9px;background:var(--mt-surface-alt);color:var(--mt-text)}.mt-credential-reminder span{flex:1}.mt-credential-reminder svg{color:var(--mt-green)}
+@media(max-width:1100px){.mt-credential-layout{grid-template-columns:1fr}}@media(max-width:600px){.mt-credential-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mt-role-header{padding:12px}.mt-role-header h1{font-size:18px}.mt-role-account{font-size:11px}.mt-credential-stat{padding:9px;gap:6px}.mt-credential-stat svg{width:20px}.mt-credential-panel{padding:14px}}
+@media print{.mt-credential-action,.mt-role-account{display:none}}
 
-.mt-sidebar-user,.mt-hero-user {cursor:pointer;text-align:left;font-family:inherit;color:inherit;}
-.mt-sidebar-user {width:100%;color:#d7eee4;}
-.mt-sidebar-user:hover,.mt-hero-user:hover {background:#ffffff18;}
-.mt-dialog-backdrop {position:fixed;inset:0;z-index:10000;background:#0009;display:grid;place-items:center;padding:20px;}
-.mt-dialog {width:min(100%,440px);max-height:85vh;overflow:auto;background:#fff;color:#153b32;border:1px solid #47756a;border-radius:18px;padding:24px;box-shadow:0 16px 60px #0005;}
-html[data-theme="dark"] .mt-dialog {background:#10352f;color:#e5f5ed;}
-.mt-dialog h2 {margin:0 0 12px;font-size:22px;}.mt-dialog p {line-height:1.6;}.mt-dialog dt {font-size:12px;opacity:.75;margin-top:12px;}.mt-dialog dd {margin:4px 0;overflow-wrap:anywhere;}.mt-dialog button {background:#00865b;color:white;border:1px solid #56b998;border-radius:9px;padding:10px 18px;cursor:pointer;font:inherit;}.mt-dialog-actions {display:flex;gap:10px;justify-content:flex-end;}
+/* ERG background only — screen, both themes */
+@media screen {
+  .mt-main {
+    background: linear-gradient(rgba(242,247,245,.68),rgba(242,247,245,.68)), url("/background-erg.png.PNG") center center / cover no-repeat fixed;
+    --mt-surface: rgba(255,255,255,.91);
+    --mt-surface-alt: rgba(244,250,247,.90);
+  }
+  html[data-theme="dark"] .mt-main {
+    background: linear-gradient(rgba(5,24,22,.60),rgba(5,24,22,.60)), url("/background-erg.png.PNG") center center / cover no-repeat fixed;
+    --mt-surface: rgba(23,41,37,.88);
+    --mt-surface-alt: rgba(32,55,49,.88);
+  }
+}
 `;
