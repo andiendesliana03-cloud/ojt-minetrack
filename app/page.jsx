@@ -2585,6 +2585,7 @@ const dashboardCSS = `
 
   min-height: 100vh;
   background: var(--mt-bg);
+  isolation: isolate;
   color: var(--mt-text);
   font-family: Arial, Helvetica, sans-serif;
   line-height: 1.5;
@@ -2924,11 +2925,11 @@ html[data-theme="dark"] .mt-sidebar {
   min-width: 0;
   min-height: 100vh;
   margin-left: 255px;
-  background: linear-gradient(rgba(242,247,245,.84),rgba(242,247,245,.84)), url("/background-erg.png.PNG") center / cover fixed no-repeat, var(--mt-bg);
+  background: rgba(242,247,245,.84);
 }
 
 html[data-theme="dark"] .mt-main {
-  background: linear-gradient(rgba(12,25,24,.72),rgba(12,25,24,.72)), url("/background-erg.png.PNG") center / cover fixed no-repeat, var(--mt-bg);
+  background: rgba(12,25,24,.72);
 }
 
 .mt-content {
@@ -4703,12 +4704,21 @@ html[data-theme="dark"] .mt-status-active {
 }
 
 
-/* Sidebar ERG — aset bawaan, tanpa perubahan background utama */
+/* Satu gambar ERG untuk sidebar dan area konten. */
+@media screen {
+  .mt-shell::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--mt-bg) url("/background-erg.png.PNG") center / cover no-repeat;
+  }
+}
+/* Sidebar ERG — lapisan warna di atas gambar bersama */
 .mt-sidebar, html[data-theme="dark"] .mt-sidebar {
-  background-color:#092d28;
-  background-image:linear-gradient(180deg,#092d28 0%,#092d28 48%,rgba(9,45,40,.94) 65%,rgba(4,35,30,.48) 100%),url("/background-erg.png.PNG");
-  background-position:center,bottom center;
-  background-size:cover,auto 46%; background-repeat:no-repeat;
+  background-color:transparent;
+  background-image:linear-gradient(180deg,rgba(9,45,40,.97) 0%,rgba(9,45,40,.94) 48%,rgba(9,45,40,.82) 65%,rgba(4,35,30,.48) 100%);
   justify-content:flex-start; scrollbar-width:thin;
 }
 .mt-sidebar-nav {gap:6px;}
