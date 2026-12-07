@@ -6360,4 +6360,32 @@ html[data-theme="dark"] .dp-sidebar{background:#092d28}.dp-menu{font-size:14px;m
 .dp-header-refresh{flex-shrink:0;white-space:nowrap;}
 @media(max-width:900px){.dp-header-refresh span{display:none;}}
 }
+
+/* ERG glass dashboard — screen only; print layout remains unchanged. */
+@media screen {
+.dp-app {
+ --dp-glass: rgba(255,255,255,.84);
+ --dp-glass-soft: rgba(245,250,247,.76);
+ --dp-glass-header: rgba(248,252,250,.90);
+ --dp-border: rgba(203,220,215,.90);
+ background-image: linear-gradient(rgba(245,249,248,.62),rgba(245,249,248,.68)),url("/background-erg.png.PNG");
+ background-size: cover; background-position: center; background-repeat: no-repeat; background-attachment: fixed;
+}
+html[data-theme="dark"] .dp-app {
+ --dp-glass: rgba(10,46,40,.86);
+ --dp-glass-soft: rgba(7,38,33,.77);
+ --dp-glass-header: rgba(6,34,30,.92);
+ --dp-border: rgba(91,150,133,.45);
+ background-image: linear-gradient(rgba(3,24,22,.60),rgba(3,24,22,.72)),url("/background-erg.png.PNG");
+}
+.dp-app .dp-main { background: transparent; }
+.dp-app .dp-panel,.dp-app .new-kpi,.dp-app .credential-metrics article,.dp-app .credential-tabs {
+ background: var(--dp-glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+ box-shadow: 0 5px 18px rgba(0,25,20,.09);
+}
+.dp-app .new-license-grid article,.dp-app .new-input {background:var(--dp-glass-soft);}
+.dp-app .final-header,.dp-app .dp-footer {background:var(--dp-glass-header);border:1px solid var(--dp-border);border-radius:12px;padding:14px 16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+.dp-app .dp-sidebar,html[data-theme="dark"] .dp-app .dp-sidebar {background-color:#082e29;}
+@media(max-width:700px){.dp-app{background-attachment:scroll;background-size:cover;background-position:center top;}.dp-app .final-header{padding:9px 8px;}.dp-app .dp-panel,.dp-app .new-kpi,.dp-app .credential-metrics article,.dp-app .credential-tabs{backdrop-filter:none;-webkit-backdrop-filter:none;}}
+}
 `;
