@@ -4704,21 +4704,34 @@ html[data-theme="dark"] .mt-status-active {
 }
 
 
-/* Satu gambar ERG untuk sidebar dan area konten. */
+/* Background ERG bersama: satu gambar dan satu overlay untuk seluruh viewport. */
 @media screen {
+  .mt-shell {
+    background: transparent;
+  }
   .mt-shell::before {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background: var(--mt-bg) url("/background-erg.png.PNG") center / cover no-repeat;
+    background: linear-gradient(rgba(242,247,245,.84),rgba(242,247,245,.84)), url("/background-erg.png.PNG") center / cover no-repeat;
+    background-size: cover;
+  }
+  html[data-theme="dark"] .mt-shell::before {
+    background-image: linear-gradient(rgba(8,32,29,.78),rgba(8,32,29,.78)), url("/background-erg.png.PNG");
+  }
+  .mt-main, html[data-theme="dark"] .mt-main { background: transparent; }
+  .mt-hero { background-image: none !important; background-color: rgba(5,56,45,.76); }
+  .mt-sidebar, html[data-theme="dark"] .mt-sidebar {
+    background: rgba(5,42,36,.86);
+  }
+  html[data-theme="dark"] .mt-sidebar { background: transparent; }
+  @media (max-width: 760px) {
+    html[data-theme="dark"] .mt-sidebar { background: rgba(5,42,36,.96); }
   }
 }
-/* Sidebar ERG — lapisan warna di atas gambar bersama */
 .mt-sidebar, html[data-theme="dark"] .mt-sidebar {
-  background-color:transparent;
-  background-image:linear-gradient(180deg,rgba(9,45,40,.97) 0%,rgba(9,45,40,.94) 48%,rgba(9,45,40,.82) 65%,rgba(4,35,30,.48) 100%);
   justify-content:flex-start; scrollbar-width:thin;
 }
 .mt-sidebar-nav {gap:6px;}
