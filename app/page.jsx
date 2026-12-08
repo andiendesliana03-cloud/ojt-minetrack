@@ -1694,6 +1694,16 @@ export default function MentorDashboard() {
                 <Icon name="users" size={19} />
                 <span>Peserta OJT</span>
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="mt-nav"
+                  onClick={() => navigate("/dashboard-peserta?page=dashboard&participant=")}
+                >
+                  <Icon name="user" size={19} />
+                  <span>Tinjauan Dashboard Peserta</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="mt-nav"
