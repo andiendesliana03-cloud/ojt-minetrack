@@ -587,6 +587,34 @@ function buildMonitoring(programs, data, selectedWeek) {
   return { weeks, totals, activeCount, distribution, roster, targetResults };
 }
 
+
+function WeeklyReport({ reports, account }) {
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+  const fmt = n => formatNumber(n, 3);
+  const table = (headers, rows) => `<table><thead><tr>${headers.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>{const cell=typeof x==='object'&&x!==null?x:{v:x};return `<td class="${cell.c||''}">${esc(cell.v)}</td>`}).join('')}</tr>`).join('')}</tbody></table>`;
+  const pages = reports.flatMap(({week, report:r})=>{
+    const roster=r.roster; const n=roster.length; const avg=n?roster.reduce((a,x)=>a+x.progress.overall,0)/n:0;
+    const complete=roster.filter(x=>x.progress.completedCategories===TARGETS.length).length;
+    const name=x=>x.program.peserta.full_name; const site=x=>x.program.site||'—';
+    const tone=v=>v>=100?'good':v>=75?'warn':'bad';
+    const gaps=roster.map(x=>x.progress.categoryDetails.map(c=>Math.max(0,Math.round((c.target-c.amount)*1000)/1000)));
+    const heads=['No','Nama peserta','Site',...TARGETS.map(t=>t.name)];
+    const period=`${weekLabel(week.week)} · ${formatDate(week.start)} – ${formatDate(week.end)}`;
+    return [
+      {title:'Laporan Monitoring & Evaluasi Program OJT',period,body:`<div class="cover"><h1>Coaching Mingguan — ${esc(weekLabel(week.week))}</h1><p>${esc(period)}</p><p>Jumlah program peserta: ${n}</p><p>Pelapor: ${esc(account.full_name)} · ${esc(account.role)}</p><p>Tanggal cetak: ${esc(updateFormatter.format(new Date()))} WITA</p></div>`,headers:['Informasi','Nilai'],rows:[['Periode',period],['Jumlah program peserta',n],['Pelapor',account.full_name]]},
+      {title:'Executive Summary',period,headers:['Indikator','Nilai'],rows:[['Peserta dalam cakupan',n],['Memenuhi seluruh target',complete],['Belum memenuhi seluruh target',n-complete],['Rata-rata capaian',fmt(avg)+'%'],...r.targetResults.map(t=>[t.name,fmt(t.percent)+'%'])],body:`<div class="metrics">${[['Peserta',n],['Seluruh target tercapai',complete],['Belum tercapai',n-complete],['Rata-rata',fmt(avg)+'%']].map(([a,b])=>`<div><small>${a}</small><strong>${b}</strong></div>`).join('')}</div>${r.targetResults.map(t=>`<div class="bar"><b>${esc(t.name)}</b><span><i style="width:${t.percent}%"></i></span><b>${fmt(t.percent)}%</b></div>`).join('')}`},
+      {title:'Matriks Pencapaian Peserta',period,headers:[...heads,'Rata-rata'],rows:roster.map((x,i)=>[i+1,name(x),site(x),...x.progress.categoryDetails.map(c=>({v:fmt(c.percent)+'%',c:tone(c.percent)})),{v:fmt(x.progress.overall)+'%',c:tone(x.progress.overall)}])},
+      {title:'Matriks Kekurangan Target (Gap Analysis)',period,headers:heads,rows:[...roster.map((x,i)=>[i+1,name(x),site(x),...gaps[i].map((g,j)=>({v:g?fmt(g)+(j===0?' km':''):'0',c:g?'bad':'good'}))]),['','Total kekurangan','',...TARGETS.map((t,j)=>fmt(gaps.reduce((a,g)=>a+g[j],0))+(j===0?' km':''))]]},
+      {title:'Status Input & Verifikasi Kegiatan',period,headers:['No','Nama peserta','Site','Total','Verified','Pending','Tidak terlaksana','Lainnya','Status input'],rows:roster.map((x,i)=>[i+1,name(x),site(x),x.counts.total,x.counts.verified,x.counts.pending,x.counts.notDone,x.counts.other,x.counts.total?'Sudah input':'Belum input']),intro:`Total ${r.totals.total} · Verified ${r.totals.verified} · Pending ${r.totals.pending} · Tidak terlaksana ${r.totals.notDone} · Lainnya ${r.totals.other}`}
+    ];
+  });
+  const html=pages.map((p,i)=>`<section class="sheet"><header><strong>ERG</strong> | EMERGENCY RESPONSE GROUP · PT BERAU COAL</header><h2>${esc(p.title)}</h2><p>${esc(p.period)}</p>${p.intro?`<p>${esc(p.intro)}</p>`:''}${p.body||table(p.headers,p.rows)}<footer>OJT MineTrack v2.0 · ${i+1} / ${pages.length}</footer></section>`).join('');
+  const styles=`body{font:13px Arial;color:#12352d;margin:0;background:#fff}.sheet{padding:18px;break-after:page}.sheet:last-child{break-after:auto}header{background:#075344;color:white;padding:14px;border-bottom:5px solid #d8b34b}header strong{font-size:24px}h2{color:#075344}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #b8cec5;padding:5px;text-align:left;overflow-wrap:anywhere}th{background:#075344;color:white}thead{display:table-header-group}tr{break-inside:avoid}.good{background:#d9f3e5}.warn{background:#fff0bb}.bad{background:#fbe1df;color:#9b2222}.cover{padding:55px 20px;background:#f0f7f3;border-left:8px solid #d8b34b}.metrics{display:flex;gap:10px;margin:20px 0}.metrics div{flex:1;padding:15px;background:#e5f3ec;border:1px solid #bdd9cb}.metrics strong{display:block;font-size:28px}.bar{display:grid;grid-template-columns:120px 1fr 65px;gap:12px;margin:14px 0}.bar span{background:#e2eae5;height:15px}.bar i{display:block;height:100%;background:#087c59}footer{margin-top:18px;border-top:2px solid #d8b34b;padding:8px 0}@page{size:A4 landscape;margin:10mm}@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
+  function print(){const w=window.open('','_blank');if(!w){alert('Izinkan pop-up untuk mencetak laporan.');return;}w.document.write(`<!doctype html><html><head><title>Laporan OJT</title><style>${styles}</style></head><body>${html}</body></html>`);w.document.close();w.focus();w.print();}
+  function excel(){const xml=`<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="head"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#075344" ss:Pattern="Solid"/></Style><Style ss:ID="good"><Interior ss:Color="#D9F3E5" ss:Pattern="Solid"/></Style><Style ss:ID="warn"><Interior ss:Color="#FFF0BB" ss:Pattern="Solid"/></Style><Style ss:ID="bad"><Interior ss:Color="#FBE1DF" ss:Pattern="Solid"/></Style></Styles>${pages.map((p,i)=>`<Worksheet ss:Name="W${reports[Math.floor(i/5)].week.week}-${['Cover','Summary','Capaian','Gap','Verifikasi'][i%5]}"><Table>${p.headers.map((_,j)=>`<Column ss:Width="${j===1?180:100}"/>`).join('')}${[[p.title],[p.period],p.headers,...p.rows].map((row,k)=>`<Row>${row.map(x=>{const c=typeof x==='object'&&x!==null?x:{v:x};return `<Cell${k===2?' ss:StyleID="head"':c.c?` ss:StyleID="${c.c}"`:''}><Data ss:Type="${typeof c.v==='number'?'Number':'String'}">${esc(c.v)}</Data></Cell>`}).join('')}</Row>`).join('')}</Table></Worksheet>`).join('')}</Workbook>`;const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));const a=document.createElement('a');a.href=url;a.download='OJT-Monitoring-'+weekLabel(reports[0].week.week).replace(' ','-')+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  return <div><p>{weekLabel(reports[0].week.week)} · Seluruh peserta dalam akses akun · 5 bagian laporan</p><button type="button" onClick={print}>Unduh PDF</button> <button type="button" onClick={excel}>Unduh Excel (XML)</button></div>;
+}
+
 export default function MonitoringKegiatanPage() {
   const router = useRouter();
   const [account, setAccount] = useState(null);
@@ -1097,6 +1125,13 @@ export default function MonitoringKegiatanPage() {
               setSelectedStatus("ALL");
             }}>↺ Reset</button>
           </div>
+
+          <section className="mp-card">
+            <h2>Laporan Monitoring Mingguan</h2>
+            {selectedWeek && selectedWeek <= currentWeek ? (
+              <WeeklyReport account={account} reports={[{week:weeks[selectedWeek-1],report:buildMonitoring(data.programs.filter(p=>isActive(p)||['completed','finished'].includes(normalize(p.status))),data,selectedWeek)}]} />
+            ) : <p>Pilih satu Week yang sudah berjalan pada pilihan minggu di atas untuk mengunduh laporan.</p>}
+          </section>
 
           <section className="mp-stats" aria-label="Indikator monitoring">
             <StatCard label="Peserta Aktif" value={activeCount} note="Program aktif atau disetujui" />
