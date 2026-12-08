@@ -3499,15 +3499,17 @@ export default function DashboardPeserta() {
       }
     );
 
-  // Achievement OJT — periode global 25 Week, kumulatif sampai akhir Week pilihan.
+  // Achievement OJT — periode global 25 Week, khusus Week pilihan.
   // Statistik hanya menampilkan data milik program Peserta yang sedang dibuka.
   // Tidak mengubah fungsi hitung Achievement lama di halaman lain.
   const achievementPeriodRecords = (weeklyData.achievements || []).filter((record) => {
     const date = String(record.activity_date || "").slice(0, 10);
     return Boolean(
+      selectedWeekInfo?.start &&
       selectedWeekInfo?.end &&
       parseDate(date) &&
       globalWeekOf(date) !== null &&
+      date >= selectedWeekInfo.start &&
       date <= selectedWeekInfo.end &&
       (!program?.start_date || date >= String(program.start_date).slice(0, 10)) &&
       (!program?.end_date || date <= String(program.end_date).slice(0, 10))
@@ -4284,7 +4286,7 @@ export default function DashboardPeserta() {
                         <h3>{weekLabel(selectedWeek)}</h3>
                         <small>{formatDate(selectedWeekInfo?.start)} – {formatDate(selectedWeekInfo?.end)}</small>
                       </div>
-                      <span className="dp-ach-note">Akumulasi sampai Week terpilih</span>
+                      <span className="dp-ach-note">Capaian Week terpilih</span>
                     </div>
                     <div className="dp-ach-overview-metrics">
                       <div className="dp-ach-donut" style={{ "--dp-ach-value": `${achievementPercent}%` }}
@@ -4312,7 +4314,7 @@ export default function DashboardPeserta() {
                     </div>
                   </div>
 
-                  <p className="dp-ach-subtitle">Realisasi terverifikasi hingga {formatDate(selectedWeekInfo?.end)}.</p>
+                  <p className="dp-ach-subtitle">Realisasi terverifikasi {formatDate(selectedWeekInfo?.start)} – {formatDate(selectedWeekInfo?.end)}.</p>
                   <div className="dp-ach-six-grid">
                     {achievementPeriodCategories.map((item) => (
                       <div className="dp-ach-cat" key={item.name}>
