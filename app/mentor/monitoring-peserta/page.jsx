@@ -588,7 +588,204 @@ function buildMonitoring(programs, data, selectedWeek) {
 }
 
 
+const FETCH_CHUNK = 500;
+const POSTTEST_RE = /\[\[OJT_POSTTEST_REVIEW_V1:([\s\S]*?)\]\]/g;
+const PRACTICE_RE = /\[\[OJT_PRACTICE_REVIEW_V1:([\s\S]*?)\]\]/g;
+const SAMAPTA_RE = /\[\[OJT_SAMAPTA_REVIEW_V1:([\s\S]*?)\]\]/g;
+const SAMAPTA_TYPES = ["Lari 12 Menit", "Pull-Up", "Push-Up", "Sit-Up", "Shuttle Run"];
+function decodeMeta(raw, regex) {
+  let found = null;
+  const pattern = new RegExp(regex.source, "g");
+  for (const match of String(raw ?? "").matchAll(pattern)) {
+    try {
+      const parsed = JSON.parse(decodeURIComponent(match[1]));
+      if (parsed && typeof parsed === "object") found = parsed;
+    } catch {
+      // Marker yang tidak valid diabaikan agar halaman monitoring tetap dapat dibuka.
+    }
+  }
+  return found;
+}
+
+function stripMarker(raw, regex) {
+  return String(raw ?? "").replace(new RegExp(regex.source, "g"), "").trim();
+}
+
+function parsePostTestNotes(raw) {
+  const clean = stripMarker(raw, POSTTEST_RE)
+    .replace(/\[\[OJT_POSTTEST_SYNC_V1:[\s\S]*?\]\]/g, "")
+    .replace(/\r\n/g, "\n").trim();
+  const lines = clean.split("\n");
+  const first = lines[0]?.trim() || "";
+  const match = first.match(/^Materi:\s*(.+)$/i);
+  return {
+    material: match?.[1]?.trim() || "Post-Test",
+    description: match ? lines.slice(1).join("\n").trim() : clean,
+  };
+}
+
+function getEvidence(raw, programId) {
+  const pattern = /\[\[OJT_FILE_V1:([\s\S]*?)\]\]/g;
+  const meta = decodeMeta(raw, pattern);
+  const path = typeof meta?.path === "string" ? meta.path : "";
+  if (!path.startsWith(`${programId}/`)) return null;
+  return { name: String(meta?.name || "Dokumentasi Praktik"), path };
+}
+
+function postTestStatus(notes) {
+  const meta = decodeMeta(notes, POSTTEST_RE);
+  if (meta?.status === "pending") return "pending";
+  if (meta?.status === "verified") return "verified";
+  // Data historis sebelum marker persetujuan diperlakukan sebagai Verified.
+  return "verified";
+}
+
+function practiceStatus(row) {
+  const meta = decodeMeta(row.notes, PRACTICE_RE);
+  if (meta?.status === "pending") return "pending";
+  if (meta?.status === "verified" || (row.score !== null && row.score !== undefined)) return "verified";
+  return "other";
+}
+
+function samaptaStatus(rows) {
+  const pending = rows.some((row) => decodeMeta(row.notes, SAMAPTA_RE)?.status === "pending");
+  const names = new Set(rows.map((row) => normalizeKey(row.test_type)));
+  const complete = SAMAPTA_TYPES.every((name) => names.has(normalizeKey(name))) && rows.length === SAMAPTA_TYPES.length;
+  if (pending) return { status: "pending", complete };
+  return { status: complete ? "verified" : "other", complete };
+}
+
+async function fetchAllRows(table, columns, programIds) {
+  const rows = [];
+  let offset = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from(table)
+      .select(columns)
+      .in("program_id", programIds)
+      .order("id", { ascending: true })
+      .range(offset, offset + FETCH_CHUNK - 1);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    rows.push(...(data || []));
+    if (!data || data.length < FETCH_CHUNK) break;
+    offset += FETCH_CHUNK;
+  }
+  return rows;
+}
+
+function buildSamaptaSessions(rows, programMap, peopleMap) {
+  const grouped = new Map();
+  for (const row of rows) {
+    const date = String(row.test_date ?? "").slice(0, 10);
+    const key = `${row.program_id}::${date}`;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(row);
+  }
+
+  return [...grouped.entries()].map(([key, sourceRows]) => {
+    const [programId, date] = key.split("::");
+    const program = programMap.get(programId);
+    const person = peopleMap.get(program?.participant_id);
+    const rowsSorted = SAMAPTA_TYPES.map((type) => sourceRows.find((row) => normalizeKey(row.test_type) === normalizeKey(type))).filter(Boolean);
+    const state = samaptaStatus(sourceRows);
+    // Rumus penilaian Samapta asli: Nilai A = Lari; Nilai B =
+    // rata-rata Pull-Up, Push-Up, Sit-Up, Shuttle Run; akhir (A+B)/2.
+    // Jika komponen tidak lengkap, jangan memperkirakan nilai resmi.
+    const componentScores = rowsSorted.map((row) =>
+      row.score === null || row.score === undefined || row.score === ""
+        ? null : Number(row.score)
+    );
+    const validScores = state.complete && componentScores.length === SAMAPTA_TYPES.length &&
+      componentScores.every((value) => value !== null && Number.isFinite(value));
+    const bScore = validScores
+      ? componentScores.slice(1).reduce((sum, value) => sum + value, 0) / 4
+      : null;
+    const score = validScores ? (componentScores[0] + bScore) / 2 : null;
+    return {
+      id: `samapta-${programId}-${date}`,
+      kind: "samapta",
+      programId,
+      participantId: program?.participant_id,
+      person: person?.full_name || "Peserta OJT",
+      department: person?.department || "—",
+      site: program?.site || "—",
+      date,
+      title: "Samapta",
+      score,
+      status: state.status,
+      complete: state.complete,
+      rows: rowsSorted,
+      verifiedAt: rowsSorted.map((row) => decodeMeta(row.notes, SAMAPTA_RE)?.reviewedAt).find(Boolean) || null,
+      details: rowsSorted.map((row) => `${row.test_type}: ${formatNumber(row.result_value, 2)} ${row.result_unit || ""} · Skor ${formatNumber(row.score)}`).join("\n"),
+    };
+  });
+}
+
+
+async function exportMonitoringExcel(data, selected, currentWeek, account) {
+  const programs = data.programs.filter(p => (isActive(p) || ['completed','finished'].includes(normalize(p.status))) && !isSimulationParticipant(p.peserta));
+  const ids = programs.map(p=>p.id);
+  if (!ids.length) throw new Error('Tidak ada peserta dalam cakupan.');
+  const [post, practice, fitness] = await Promise.all([
+    fetchAllRows('post_test_scores','id,program_id,test_date,score,notes',ids),
+    fetchAllRows('weekly_practice_scores','id,program_id,practice_date,practice_name,score,notes',ids),
+    fetchAllRows('samapta_records','id,program_id,test_date,test_type,result_value,result_unit,score,notes',ids)
+  ]);
+  const programMap=new Map(programs.map(p=>[p.id,p]));
+  const peopleMap=new Map(programs.map(p=>[p.participant_id,p.peserta]));
+  const sessions=buildSamaptaSessions(fitness.filter(r=>insideProgram(r.test_date,programMap.get(r.program_id))),programMap,peopleMap);
+  const mod=await import('exceljs'); const ExcelJS=mod.default||mod;
+  const book=new ExcelJS.Workbook(); book.creator='OJT MineTrack v2.0';
+  const green='FF075344', gold='FFF4E5B5';
+  function sheet(name,headers){
+    const ws=book.addWorksheet(name,{views:[{state:'frozen',xSplit:4,ySplit:4}]});
+    ws.mergeCells(1,1,1,headers.length); ws.getCell(1,1).value='OJT MineTrack v2.0 | Emergency Response Group – PT Berau Coal';
+    ws.mergeCells(2,1,2,headers.length); ws.getCell(2,1).value=name+' | '+selected.map(weekLabel).join(', ')+' | '+updateFormatter.format(new Date())+' WITA';
+    ws.mergeCells(3,1,3,headers.length); ws.getCell(3,1).value='Hijau 100% · Kuning 75–<100% · Merah <75% · Kosong: belum ada nilai / di luar program. Minggu berjalan sementara.';
+    ws.addRow(headers); ws.autoFilter={from:{row:4,column:1},to:{row:4,column:headers.length}};
+    ws.columns.forEach((c,i)=>c.width=i===2?36:i===3?17:Math.max(13,Math.min(32,headers[i].length+3)));
+    [1,2,4].forEach(n=>{const r=ws.getRow(n);r.height=n===4?36:24;r.eachCell({includeEmpty:true},c=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:n===2?gold:green}};c.font={bold:true,color:{argb:n===2?'FF17352D':'FFFFFFFF'}};c.alignment={vertical:'middle',wrapText:true};});});
+    return ws;
+  }
+  function pct(cell,v){if(v===null||v===undefined)return;cell.value=v/100;cell.numFmt='0.00%';cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:v>=100?'FFD9F3E5':v>=75?'FFFFF0BB':'FFFBE1DF'}};}
+  const base=['Week','Periode','Nama Peserta','Site'];
+  const sum=sheet('Summary Mingguan',[...base,'Post-Test Selasa','Post-Test Kamis','Rata-rata Post-Test','Materi Praktik','Nilai Praktik',...TARGETS.flatMap(t=>[t.name+' realisasi',t.name+' %']),'Achievement %','Status Mingguan']);
+  const detail=sheet('Detail Achievement',[...base,'Kategori','Satuan','Target','Realisasi','Gap','Pencapaian %']);
+  const assess=sheet('Detail Penilaian',[...base,'Jenis','Tanggal','Materi / Komponen','Realisasi','Satuan','Nilai','Status']);
+  const recap=sheet('Rekap Week 01–25',['Program ID','No','Nama Peserta','Site',...GLOBAL_WEEKS.map(w=>weekLabel(w.week)),'Rata-rata']);
+  const typeMap=new Map(data.types.map(t=>[normalizeKey(t.code),t.name]));
+  const mean=arr=>arr.length?arr.reduce((a,b)=>a+b,0)/arr.length:null;
+  const score=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?null:Number(v);
+  const avg=rows=>mean(rows.map(r=>score(r.score)).filter(v=>v!==null));
+  const sorted=[...programs].sort((a,b)=>a.peserta.full_name.localeCompare(b.peserta.full_name));
+  const summaries=[];
+  for(const w of selected){const period=GLOBAL_WEEKS[w-1];
+    for(const p of sorted){if(!programWeekRange(p,w))continue;
+      const b=[weekLabel(w),period.start+' – '+period.end,p.peserta.full_name,p.site||'—'];
+      const inWeek=(r,field)=>r.program_id===p.id&&insideProgram(r[field],p)&&globalWeekOf(r[field])===w;
+      const pt=post.filter(r=>inWeek(r,'test_date')&&postTestStatus(r.notes)==='verified');
+      const pr=practice.filter(r=>inWeek(r,'practice_date')&&practiceStatus(r)==='verified').map(r=>({...r,score:decodeMeta(r.notes,PRACTICE_RE)?.submittedScore??r.score}));
+      const tue=pt.filter(r=>parseDate(r.test_date)?.getUTCDay()===2), thu=pt.filter(r=>parseDate(r.test_date)?.getUTCDay()===4);
+      const postAvg=avg([...tue,...thu]), practiceAvg=avg(pr);
+      const progress=calculateProgress(p,data.achievements.filter(r=>r.program_id===p.id),typeMap,w);
+      const row=sum.addRow([...b,avg(tue),avg(thu),postAvg,[...new Set(pr.map(r=>r.practice_name||'Praktik'))].join('; '),practiceAvg,...progress.categoryDetails.flatMap(c=>[c.amount,null]),null,progress.overall>=100?'Sesuai Target':'Perlu Perhatian']);
+      progress.categoryDetails.forEach((c,i)=>{pct(row.getCell(11+i*2),c.percent);const dr=detail.addRow([...b,c.name,c.unit,c.target,c.amount,Math.max(0,c.target-c.amount),null]);pct(dr.getCell(10),c.percent);});pct(row.getCell(22),progress.overall);
+      summaries.push({postAvg,practiceAvg,achievement:progress.overall});
+      for(const r of pt)assess.addRow([...b,'Post-Test',r.test_date,parsePostTestNotes(r.notes).material,null,null,score(r.score),'Verified']);
+      for(const r of pr)assess.addRow([...b,'Praktik',r.practice_date,r.practice_name||'Praktik',null,null,score(r.score),'Verified']);
+      for(const session of sessions.filter(r=>r.programId===p.id&&globalWeekOf(r.date)===w&&r.status==='verified')){for(const r of session.rows)assess.addRow([...b,'Samapta',session.date,r.test_type,score(r.result_value),r.result_unit,score(r.score),'Verified']);assess.addRow([...b,'Samapta',session.date,'Nilai akhir',null,null,session.score,'Verified']);}
+    }
+  }
+  sorted.forEach((p,i)=>{const vals=GLOBAL_WEEKS.map(({week:w})=>w<=currentWeek&&programWeekRange(p,w)?calculateProgress(p,data.achievements.filter(r=>r.program_id===p.id),typeMap,w).overall:null);const row=recap.addRow([p.id,i+1,p.peserta.full_name,p.site||'—']);vals.forEach((v,j)=>pct(row.getCell(5+j),v));pct(row.getCell(30),mean(vals.filter(v=>v!==null)));});
+  recap.getColumn(1).hidden=true;
+  const footer=sum.addRow(['REKAP',null,null,null,null,null,mean(summaries.map(r=>r.postAvg).filter(v=>v!==null)),null,mean(summaries.map(r=>r.practiceAvg).filter(v=>v!==null))]);pct(footer.getCell(22),mean(summaries.map(r=>r.achievement)));footer.font={bold:true};
+  for(const ws of book.worksheets){ws.eachRow((row,n)=>{if(n<5)return;row.eachCell(c=>{c.alignment={vertical:'middle',wrapText:true};c.border={bottom:{style:'hair',color:{argb:'FFD1DDD7'}}};if(typeof c.value==='number'&&c.numFmt!=='0.00%')c.numFmt='0.##';});});}
+  const buffer=await book.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download='Monitoring_OJT_W'+selected.join('-')+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
 function WeeklyReport({ weeks, currentWeek, selectedWeek, data, account }) {
+  const [exporting,setExporting]=useState(false);
+  const [exportError,setExportError]=useState("");
   const [multiple, setMultiple] = useState(true);
   const [chosen, setChosen] = useState(() => weeks.filter(w=>w.week<=currentWeek).map(w=>w.week));
   const selected = (multiple ? chosen : [selectedWeek || currentWeek]).filter(w => w > 0 && w <= currentWeek).sort((a,b)=>a-b);
@@ -640,13 +837,13 @@ function WeeklyReport({ weeks, currentWeek, selectedWeek, data, account }) {
   const html=printPages.map((p,i)=>`<section class="sheet"><header><strong>ERG</strong><span>EMERGENCY RESPONSE GROUP<br>PT BERAU COAL</span></header><h2>${esc(p.title)}</h2><p class="period">${esc(p.period)} · ${esc(updateFormatter.format(new Date()))} WITA</p>${p.body||`<div class="${i===1?'weekly':'category'}">${table(p.headers,p.rows)}</div>`}${p.intro?`<p class="note">${esc(p.intro)}</p>`:''}${i>0?'<p class="note">Hijau: 100% · Kuning: 75–&lt;100% · Merah: &lt;75% · —: di luar periode program.</p>':''}${selected.includes(currentWeek)?'<p class="note">Minggu berjalan: data sementara.</p>':''}<footer>OJT MineTrack v2.0 <b>Halaman ${i+1} dari 3</b></footer></section>`).join('');
   const styles=`*{box-sizing:border-box}html,body{margin:0;padding:0;background:white;color:#17352d;font:10pt Arial,sans-serif}.sheet{width:100%;break-after:page;page-break-after:always}.sheet:last-child{break-after:auto;page-break-after:auto}header{display:flex;align-items:center;gap:12px;background:#075344;color:white;padding:8px 12px;border-bottom:3px solid #d8b34b}header strong{font-size:24pt;font-style:italic}header span{font-size:9pt;font-weight:bold;border-left:1px solid white;padding-left:12px}h2{font-size:17pt;margin:10px 0 3px;color:#075344}h3{font-size:12pt;margin:14px 0 8px}.period,.note{font-size:8pt;margin:5px 0 8px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8pt}th,td{border:1px solid #c4d5ce;padding:4px 2px;text-align:center;overflow-wrap:anywhere;line-height:1.15}th{background:#075344;color:white}th:first-child{width:3%}th:nth-child(2){width:21%}th:nth-child(3){width:8%}td:nth-child(2){text-align:left}th:last-child{width:8%}.weekly table{font-size:${selected.length>16?6:7.5}pt}.weekly th:nth-child(2){width:19%}.weekly th:nth-child(3){width:7%}.good{background:#d9f3e5}.warn{background:#fff0bb}.bad{background:#fbe1df;color:#9b2222}tr{break-inside:avoid;page-break-inside:avoid}.metrics{display:flex;gap:10px;margin:14px 0}.metrics div{flex:1;background:#edf5f0;border:1px solid #bdd9cb;padding:14px}.metrics strong{display:block;font-size:25pt;color:#075344}.bar{display:grid;grid-template-columns:120px 1fr 65px;gap:12px;align-items:center;margin:10px 0}.bar span{height:13px;background:#e5ebe8}.bar i{display:block;height:100%;background:#087c59}footer{display:flex;justify-content:space-between;border-top:2px solid #d8b34b;margin-top:10px;padding-top:5px;font-size:8pt;break-inside:avoid;page-break-inside:avoid}@page{size:A4 landscape;margin:10mm}@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}@media screen{.sheet{max-width:277mm;margin:15px auto;padding:12px;border:1px solid #ddd}}`;
   function print(){if(!reports.length)return;const w=window.open('','_blank');if(!w){alert('Izinkan pop-up untuk mencetak laporan.');return;}w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Laporan OJT</title><style>${styles}</style></head><body>${html}</body></html>`);w.document.close();w.focus();setTimeout(()=>w.print(),350);}
-  function excel(){const xml=`<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="head"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#075344" ss:Pattern="Solid"/></Style><Style ss:ID="good"><Interior ss:Color="#D9F3E5" ss:Pattern="Solid"/></Style><Style ss:ID="warn"><Interior ss:Color="#FFF0BB" ss:Pattern="Solid"/></Style><Style ss:ID="bad"><Interior ss:Color="#FBE1DF" ss:Pattern="Solid"/></Style></Styles>${pages.map((p,i)=>`<Worksheet ss:Name="${i===0?'Summary':i===1?'Perkembangan':'W'+reports[Math.floor((i-2)/2)].week.week+'-'+((i-2)%2?'Gap':'Capaian')}"><Table>${p.headers.map((_,j)=>`<Column ss:Width="${j===1?180:100}"/>`).join('')}${[[p.title],[p.period],p.headers,...p.rows].map((row,k)=>`<Row>${row.map(x=>{const c=typeof x==='object'&&x!==null?x:{v:x};return `<Cell${k===2?' ss:StyleID="head"':c.c?` ss:StyleID="${c.c}"`:''}><Data ss:Type="${typeof c.v==='number'?'Number':'String'}">${esc(c.v)}</Data></Cell>`}).join('')}</Row>`).join('')}</Table></Worksheet>`).join('')}</Workbook>`;const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));const a=document.createElement('a');a.href=url;a.download='OJT-Monitoring-W'+selected.join('-')+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  async function excel(){if(exporting||!selected.length)return;setExporting(true);setExportError('');try{const {data:auth,error}=await supabase.auth.getUser();if(error||auth?.user?.id!==account.id)throw new Error('Sesi berubah. Login kembali.');const fresh=await fetchDashboardData(account.role);await exportMonitoringExcel(fresh,selected,currentWeek,account);}catch(e){setExportError(e.message||'Export gagal');}finally{setExporting(false);}}
   return <div style={{display:'grid',gap:12}}>
     <label><input type="checkbox" checked={multiple} onChange={e=>{setMultiple(e.target.checked);if(e.target.checked)setChosen(weeks.filter(w=>w.week<=currentWeek).map(w=>w.week));}} /> Cetak beberapa minggu</label>
     {multiple && <button type="button" onClick={()=>setChosen(weeks.filter(w=>w.week<=currentWeek).map(w=>w.week))}>Week 1 sampai sekarang</button>}
     {multiple && <div style={{display:'flex',flexWrap:'wrap',gap:8}}>{weeks.filter(w=>w.week<=currentWeek).map(w=><button type="button" key={w.week} aria-pressed={chosen.includes(w.week)} style={chosen.includes(w.week)?{background:'#087552',color:'#fff'}:{}} onClick={()=>setChosen(old=>old.includes(w.week)?old.filter(x=>x!==w.week):[...old,w.week])}>{weekLabel(w.week)}</button>)}</div>}
     <p>{label||'Pilih Week yang sudah berjalan'} · Perhitungan terpisah setiap minggu · Seluruh peserta dalam akses akun</p>
-    <div><button type="button" disabled={!reports.length} onClick={print}>Unduh PDF</button> <button type="button" disabled={!reports.length} onClick={excel}>Unduh Excel (XML)</button></div>
+    <div><button type="button" disabled={!reports.length} onClick={print}>Unduh PDF</button> <button type="button" disabled={!reports.length||exporting} onClick={excel}>{exporting?"Menyiapkan Excel...":"Export Excel (.xlsx)"}</button> {exportError && <p role="alert">{exportError}</p>}</div>
   </div>;
 }
 
