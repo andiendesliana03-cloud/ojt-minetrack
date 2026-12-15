@@ -301,6 +301,7 @@ function Icon({ name, size = 20 }) {
     refresh: <path d="M20 11a8 8 0 0 0-14-5L3 9M3 3v6h6M4 13a8 8 0 0 0 14 5l3-3" />,
     logout: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+    trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></>,
     close: <path d="M5 5l14 14M19 5 5 19" />,
     arrow: <path d="M19 12H5m7-7-7 7 7 7" />,
   };
@@ -358,6 +359,9 @@ export default function VerifikasiKegiatanPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [processing, setProcessing] = useState(null);
   const [active, setActive] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const [checked, setChecked] = useState(false);
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -505,6 +509,7 @@ export default function VerifikasiKegiatanPage() {
         const person = peopleMap.get(program.participant_id);
         return {
           programId,
+          mentorId: program.mentor_id,
           person: person?.full_name || "Peserta OJT",
           department: person?.department || "—",
           site: program?.site || "—",
@@ -707,6 +712,47 @@ export default function VerifikasiKegiatanPage() {
     const { data: authData, error: authError } = await supabase.auth.getUser();
     if (authError || !authData?.user || authData.user.id !== account.id) {
       throw new Error("Sesi login berubah. Silakan login kembali.");
+    }
+  }
+
+  function canDeleteItem(item) {
+    return Boolean(item?.kind === "achievement" &&
+      ["pending", "verified"].includes(item.status) &&
+      (isAdmin || (roleOf(account?.role) === "mentor" && item.mentorId === account?.id)));
+  }
+
+  function openDelete(item) {
+    if (!canDeleteItem(item) || busyRef.current) return;
+    setDeleteReason("");
+    setDeleteError("");
+    setDeleteTarget(item);
+  }
+
+  async function deleteAchievement() {
+    const item = deleteTarget;
+    if (!canDeleteItem(item) || busyRef.current || !deleteReason.trim()) return;
+    busyRef.current = true;
+    setProcessing(item.id);
+    setDeleteError("");
+    setError("");
+    setMessage("");
+    try {
+      await verifySession();
+      const { error: rpcError } = await supabase.rpc("archive_ojt_achievement", {
+        p_id: String(item.id), p_program_id: String(item.programId),
+        p_expected_status: item.status, p_reason: deleteReason.trim()
+      });
+      if (rpcError) throw rpcError;
+      setItems(current => current.filter(row => !(row.kind === "achievement" && row.id === item.id && row.programId === item.programId)));
+      setDeleteTarget(null);
+      setActive(null);
+      setMessage("Kegiatan berhasil diarsipkan dan tidak lagi dihitung dalam pencapaian.");
+      await load(true);
+    } catch (err) {
+      setDeleteError(err?.message || "Gagal menghapus kegiatan.");
+    } finally {
+      busyRef.current = false;
+      setProcessing(null);
     }
   }
 
@@ -1202,6 +1248,7 @@ export default function VerifikasiKegiatanPage() {
                     </div>
                     <div className="vk-record-actions">
                       <button type="button" className="vk-detail-btn" onClick={() => openReview(item)}>Lihat Detail</button>
+                      {canDeleteItem(item) && <button type="button" className="vk-delete" disabled={!!processing || refreshing} onClick={() => openDelete(item)}><Icon name="trash" size={16}/> Hapus</button>}
                       {canApproveItem(item) && (
                         <button type="button" className="vk-record-verify" onClick={() => openReview(item)}>Verifikasi</button>
                       )}
@@ -1219,6 +1266,25 @@ export default function VerifikasiKegiatanPage() {
         </section>
       </div>
 
+      {deleteTarget && (
+        <div className="vk-modal-backdrop">
+          <section className="vk-modal" role="dialog" aria-modal="true" aria-labelledby="vk-delete-title">
+            <header className="vk-modal-header"><h2 id="vk-delete-title">Konfirmasi Hapus Kegiatan</h2></header>
+            <div className="vk-modal-body">
+              <p><strong>{deleteTarget.person}</strong> · {deleteTarget.category} · {formatDate(deleteTarget.date)}</p>
+              <p>Kegiatan akan dipindahkan ke arsip dan tidak dihitung dalam pencapaian OJT.</p>
+              <label className="vk-delete-label">Alasan penghapusan (wajib)
+                <textarea autoFocus rows={3} maxLength={1000} value={deleteReason} disabled={!!processing} onChange={e => setDeleteReason(e.target.value)} />
+              </label>
+              {deleteError && <div className="vk-alert error" role="alert">{deleteError}</div>}
+              <div className="vk-modal-actions">
+                <button type="button" className="vk-secondary" disabled={!!processing} onClick={() => setDeleteTarget(null)}>Batal</button>
+                <button type="button" className="vk-delete" disabled={!!processing || !deleteReason.trim()} onClick={deleteAchievement}>{processing ? "Memproses..." : "Hapus Kegiatan"}</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
       {active && (
         <div className="vk-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) { setActive(null); setPreview(null); } }}>
           <section className="vk-modal" role="dialog" aria-modal="true" aria-labelledby="vk-modal-title">
@@ -1270,6 +1336,11 @@ export default function VerifikasiKegiatanPage() {
 }
 
 const css = `
+.vk-delete{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #dc2626;background:#dc262615;color:#ef4444;border-radius:9px;padding:9px 12px;font-weight:700}
+:root:not([data-theme="dark"]) .vk-delete{color:#b91c1c}
+.vk-delete-label{display:grid;gap:8px;margin:16px 0}
+.vk-delete-label textarea{width:100%;font:inherit;color:var(--vk-text);background:var(--vk-surface);border:1px solid var(--vk-border);border-radius:8px;padding:10px;resize:vertical}
+
 .vk-root,.vk-root *{box-sizing:border-box}
 .vk-root{--vk-bg:#0d171b;--vk-panel:#17272b;--vk-surface:#203438;--vk-text:#edf8f4;--vk-muted:#a5bbb8;--vk-border:#30484b;--vk-green:#58e4a4;min-height:100vh;background:var(--vk-bg);color:var(--vk-text);font:14px/1.5 Arial,Helvetica,sans-serif;color-scheme:dark}
 :root:not([data-theme="dark"]) .vk-root{--vk-bg:#f1f6f3;--vk-panel:#fff;--vk-surface:#f4f8f6;--vk-text:#183b32;--vk-muted:#627c72;--vk-border:#d5e4dc;--vk-green:#087c58;color-scheme:light}
