@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { supabase } from "../lib/supabase";
+import WeeklySchedulePoster, { FUTURE_WEEKLY_SCHEDULE } from "./components/WeeklySchedulePoster";
 
 // =====================================================
 // OJT MINETRACK V2.0
@@ -446,6 +447,7 @@ const WEEKLY_SCHEDULE = [
     title: "Praktik SCBA",
     description: "Praktik identifikasi komponen SCBA, inspeksi, pemeriksaan facepiece, air management, prosedur darurat, serta pengembalian peralatan.",
   },
+  ...FUTURE_WEEKLY_SCHEDULE,
 ];
 
 // =====================================================
@@ -2016,6 +2018,8 @@ export default function MentorDashboard() {
                   )}
                 </strong>
               </div>
+
+              <WeeklySchedulePoster week={selectedWeek} />
 
               <div className="mt-schedule-list">
                 {selectedSchedule.length > 0 ? (
