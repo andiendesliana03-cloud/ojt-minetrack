@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import WeeklySchedulePoster, { FUTURE_WEEKLY_SCHEDULE } from "../components/WeeklySchedulePoster";
 
 // ======================================================
 // OJT MINETRACK V2.0
@@ -457,6 +458,7 @@ const ORIGINAL_WEEKLY_SCHEDULE = [
       "Praktik identifikasi komponen SCBA, inspeksi, pemeriksaan facepiece, air management, prosedur darurat, serta pengembalian peralatan.",
     icon: "shield",
   },
+  ...FUTURE_WEEKLY_SCHEDULE,
 ];
 
 // ======================================================
@@ -575,7 +577,12 @@ function getGlobalWeek(number) {
   return { number, start, end: addDays(start, 6) };
 }
 
-const WEEKLY_SCHEDULE = Array.from({length: TOTAL_WEEKS}, (_, i) => getGlobalWeek(i + 1)).flatMap(w => Array.from({length: 7}, (_, i) => addDays(w.start, i)).filter(date => [2,4].includes(parseDate(date).getUTCDay())).map(date => ORIGINAL_WEEKLY_SCHEDULE.find(e => e.type === "Post-Test" && e.start === date) || {id: `posttest-${date}`, week: w.number, start: date, end: date, type: "Post-Test", title: `Post-Test ${formatDate(date)}`, description: "Jadwal Post-Test. Materi dan link mengikuti arahan Mentor.", icon: "clipboard"}));
+const POST_TEST_WEEKLY_SCHEDULE = Array.from({length: TOTAL_WEEKS}, (_, i) => getGlobalWeek(i + 1)).flatMap(w => Array.from({length: 7}, (_, i) => addDays(w.start, i)).filter(date => [2,4].includes(parseDate(date).getUTCDay())).map(date => ORIGINAL_WEEKLY_SCHEDULE.find(e => e.type === "Post-Test" && e.start === date) || {id: `posttest-${date}`, week: w.number, start: date, end: date, type: "Post-Test", title: `Post-Test ${formatDate(date)}`, description: "Jadwal Post-Test. Materi dan link mengikuti arahan Mentor.", icon: "clipboard"}));
+
+const WEEKLY_SCHEDULE = [
+  ...POST_TEST_WEEKLY_SCHEDULE,
+  ...ORIGINAL_WEEKLY_SCHEDULE.filter((item) => item.type === "Praktik" && item.week >= 16),
+];
 
 function globalWeekOf(value) {
   const date = String(value ?? "").slice(0, 10);
@@ -1364,7 +1371,7 @@ function DashboardPostTestAgenda({programId, canAccess, simulation = false}) {
     document.addEventListener("visibilitychange",refresh);
     return ()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
   },[]);
-  const agenda=WEEKLY_SCHEDULE.filter(e=>e.start>=dateNow).slice(0,2);
+  const agenda=WEEKLY_SCHEDULE.filter(e=>e.type==="Post-Test" && e.start>=dateNow).slice(0,2);
   return agenda.length ? agenda.map(e=>(
     <div key={e.id} className="dp-posttest-box" style={{marginTop:10,padding:12}}>
       <div style={{display:"flex",alignItems:"center",gap:10}}>
@@ -4158,6 +4165,7 @@ export default function DashboardPeserta() {
                     <section className="dp-panel final-agenda">
                       <h2><Icon name="calendar"/> Agenda Mendatang</h2>
                       <p className="dp-muted">Jadwal kegiatan OJT berikutnya</p>
+                      <WeeklySchedulePoster week={currentWeek} allowNavigation />
                       <DashboardPostTestAgenda programId={program?.id} canAccess={canInputOwnData} simulation={canInputOwnData && account?.id === "a3d5a0aa-a3a6-4900-bddd-4591fd5e8b2f" && program?.id === "4c070b60-ca77-49dd-8056-cd251a4664a4"}/>
                       <button className="dp-button full" onClick={()=>navigatePage("jadwal")}>Lihat Kalender Kegiatan</button>
                     </section>
@@ -4208,6 +4216,8 @@ export default function DashboardPeserta() {
                       )}
                     </span>
                   </div>
+
+                  {!postTestOnly && <WeeklySchedulePoster week={selectedWeek} />}
 
                   {postTestOnly && (
                     <div className="dp-posttest-box dp-no-print" role="status">
